@@ -85,6 +85,8 @@ int activeMenuItem = MENU_CAM_NUM;
 unsigned long menuLastActivityMs = 0;
 const unsigned long MENU_TIMEOUT_MS = 5000;
 const unsigned long MENU_ENTER_HOLD_MS = 2000;
+const unsigned long MENU_BRIGHT_HOLD_MS = 1000;
+const unsigned long MENU_BRIGHT_REPEAT_MS = 200;
 const int MENU_BRIGHTNESS_MIN = 5;
 const int MENU_BRIGHTNESS_MAX = 100;
 const int MENU_BRIGHTNESS_STEP = 5;
@@ -94,6 +96,7 @@ int pendingTextBrightness = 5;
 int pendingBgBrightness = 5;
 int menuRevertTextBrightness = 5;
 int menuRevertBgBrightness = 5;
+bool menuBrightnessPreview = false;
 int textBrightnessPercent = 5;
 int backgroundBrightnessPercent = 5;
 int cameraRotation = DEFAULT_CAMERA_ROTATION;
@@ -473,6 +476,34 @@ void drawMenuIconAt(int offsetX, const uint8_t icon[8], uint32_t iconColor) {
   }
 }
 
+int menuBrightnessDisplayDigit(int brightnessPercent) {
+  return constrain(max(1, (brightnessPercent + 5) / 10), 1, 9);
+}
+
+void drawMenuTallyPreviewBackground(int offsetX, uint8_t bgPercent) {
+  Adafruit_NeoMatrix* m = matForOffset(offsetX);
+  const int lx = localX(offsetX);
+  const uint32_t redHalf = colorAtBrightness(*m, 255, 0, 0, bgPercent);
+  const uint32_t greenHalf = colorAtBrightness(*m, 0, 255, 0, bgPercent);
+  for (int y = 0; y < 8; y++) {
+    for (int x = 0; x < 4; x++) {
+      m->drawPixel(lx + x, y, redHalf);
+    }
+    for (int x = 4; x < 8; x++) {
+      m->drawPixel(lx + x, y, greenHalf);
+    }
+  }
+}
+
+void drawMenuBrightnessEditPreview(int offsetX, int editPercent, bool editingBackground) {
+  const uint8_t bgPct = editingBackground ? editPercent : backgroundBrightnessPercent;
+  const uint8_t textPct = editingBackground ? textBrightnessPercent : editPercent;
+  drawMenuTallyPreviewBackground(offsetX, bgPct);
+  const int displayDigit = menuBrightnessDisplayDigit(editPercent);
+  drawCameraDigit(offsetX, displayDigit,
+                  colorAtBrightness(*matForOffset(offsetX), 255, 255, 255, textPct));
+}
+
 void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue) {
   if (!captivePortalActive) {
     red = 0; green = 85; blue = 255;
@@ -487,27 +518,27 @@ void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue) {
 
 void drawFrontMenuSelection(int offsetX) {
   Adafruit_NeoMatrix* m = matForOffset(offsetX);
-  const int lx = localX(offsetX);
   switch (activeMenuItem) {
     case MENU_CAM_NUM: {
       if (systemMode != MODE_EDIT_VALUE || millis() % 400 < 200) {
         const int displayNum =
           (systemMode == MODE_EDIT_VALUE) ? pendingCameraNum : targetCameraNum;
-        m->setTextColor(textColor(*m, 96, 208, 255));
-        m->setTextSize(1);
-        m->setCursor(lx + 1, 0);
-        m->print(displayNum);
+        drawCameraDigit(offsetX, displayNum, textColor(*m, 96, 208, 255));
       }
       break;
     }
     case MENU_TEXT_BRIGHT: {
-      if (systemMode != MODE_EDIT_VALUE || millis() % 400 < 200) {
+      if (systemMode == MODE_EDIT_VALUE || menuBrightnessPreview) {
+        drawMenuBrightnessEditPreview(offsetX, textBrightnessPercent, false);
+      } else {
         drawMenuIconAt(offsetX, TEXT_BRIGHT_ICON, textColor(*m, 255, 255, 255));
       }
       break;
     }
     case MENU_BG_BRIGHT: {
-      if (systemMode != MODE_EDIT_VALUE || millis() % 400 < 200) {
+      if (systemMode == MODE_EDIT_VALUE || menuBrightnessPreview) {
+        drawMenuBrightnessEditPreview(offsetX, backgroundBrightnessPercent, true);
+      } else {
         drawMenuIconAt(offsetX, BG_BRIGHT_ICON, textColor(*m, 255, 255, 255));
       }
       break;
@@ -1676,6 +1707,28 @@ void applyFactoryReset() {
   ESP.restart();
 }
 
+bool isBrightnessMenuItem() {
+  return activeMenuItem == MENU_TEXT_BRIGHT || activeMenuItem == MENU_BG_BRIGHT;
+}
+
+bool isBrightnessEditMode() {
+  return systemMode == MODE_EDIT_VALUE && isBrightnessMenuItem();
+}
+
+void adjustMenuBrightness(int dir) {
+  menuBrightnessPreview = true;
+  if (activeMenuItem == MENU_TEXT_BRIGHT) {
+    textBrightnessPercent = constrain(textBrightnessPercent + dir * MENU_BRIGHTNESS_STEP,
+                                    MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
+    pendingTextBrightness = textBrightnessPercent;
+  } else {
+    backgroundBrightnessPercent = constrain(backgroundBrightnessPercent + dir * MENU_BRIGHTNESS_STEP,
+                                           MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
+    pendingBgBrightness = backgroundBrightnessPercent;
+  }
+  applyDisplaySettings();
+}
+
 void handleButtons() {
   static bool lastUpState = HIGH;
   static bool lastSetState = HIGH;
@@ -1694,17 +1747,28 @@ void handleButtons() {
   if (systemMode != MODE_OPERATIONAL &&
       currentTime - menuLastActivityMs >= MENU_TIMEOUT_MS) {
     if (systemMode == MODE_EDIT_VALUE) {
-      if (activeMenuItem == MENU_TEXT_BRIGHT) {
-        textBrightnessPercent = menuRevertTextBrightness;
-      } else if (activeMenuItem == MENU_BG_BRIGHT) {
-        backgroundBrightnessPercent = menuRevertBgBrightness;
+      if (isBrightnessMenuItem()) {
+        if (activeMenuItem == MENU_TEXT_BRIGHT) {
+          textBrightnessPercent = menuRevertTextBrightness;
+        } else {
+          backgroundBrightnessPercent = menuRevertBgBrightness;
+        }
+        applyDisplaySettings();
+        pendingTextBrightness = textBrightnessPercent;
+        pendingBgBrightness = backgroundBrightnessPercent;
+        menuBrightnessPreview = false;
+      } else if (activeMenuItem == MENU_CAM_NUM) {
+        pendingCameraNum = targetCameraNum;
       }
-      applyDisplaySettings();
+      systemMode = MODE_MENU;
+      menuLastActivityMs = currentTime;
+    } else {
+      pendingCameraNum = targetCameraNum;
+      pendingTextBrightness = textBrightnessPercent;
+      pendingBgBrightness = backgroundBrightnessPercent;
+      menuBrightnessPreview = false;
+      systemMode = MODE_OPERATIONAL;
     }
-    pendingCameraNum = targetCameraNum;
-    pendingTextBrightness = textBrightnessPercent;
-    pendingBgBrightness = backgroundBrightnessPercent;
-    systemMode = MODE_OPERATIONAL;
   }
   if (readingUp == HIGH) upActionHandled = false;
   if (readingDown == HIGH) downActionHandled = false;
@@ -1714,6 +1778,14 @@ void handleButtons() {
   if ((currentTime - lastDebounceTimeSet) > DEBOUNCE_DELAY) {
     static unsigned long setPressStartMs = 0;
     if (readingSet == HIGH) {
+      if (systemMode == MODE_EDIT_VALUE && activeMenuItem == MENU_CAM_NUM &&
+          setPressStartMs != 0 && !setActionHandled &&
+          (currentTime - setPressStartMs) < MENU_ENTER_HOLD_MS) {
+        saveSettings();
+        systemMode = MODE_MENU;
+        menuLastActivityMs = currentTime;
+        setActionHandled = true;
+      }
       setActionHandled = false;
       setPressStartMs = 0;
     } else {
@@ -1727,6 +1799,7 @@ void handleButtons() {
             pendingCameraNum = targetCameraNum;
             pendingTextBrightness = textBrightnessPercent;
             pendingBgBrightness = backgroundBrightnessPercent;
+            menuBrightnessPreview = false;
             menuLastActivityMs = currentTime;
             setActionHandled = true;
           }
@@ -1734,49 +1807,94 @@ void handleButtons() {
           if (activeMenuItem == MENU_CAM_NUM) {
             pendingCameraNum = targetCameraNum;
             systemMode = MODE_EDIT_VALUE;
+            menuLastActivityMs = currentTime;
+            setActionHandled = true;
           } else if (activeMenuItem == MENU_TEXT_BRIGHT) {
             menuRevertTextBrightness = textBrightnessPercent;
+            menuRevertBgBrightness = backgroundBrightnessPercent;
             pendingTextBrightness = textBrightnessPercent;
+            menuBrightnessPreview = true;
             systemMode = MODE_EDIT_VALUE;
+            menuLastActivityMs = currentTime;
+            setActionHandled = true;
           } else if (activeMenuItem == MENU_BG_BRIGHT) {
+            menuRevertTextBrightness = textBrightnessPercent;
             menuRevertBgBrightness = backgroundBrightnessPercent;
             pendingBgBrightness = backgroundBrightnessPercent;
+            menuBrightnessPreview = true;
             systemMode = MODE_EDIT_VALUE;
+            menuLastActivityMs = currentTime;
+            setActionHandled = true;
           } else if (activeMenuItem == MENU_SWAP) {
             screensSwapped = !screensSwapped;
             persistDisplaySettings();
             applyDisplaySettings();
+            menuLastActivityMs = currentTime;
+            setActionHandled = true;
           } else if (activeMenuItem == MENU_HOTSPOT) {
             if (captivePortalActive) {
               stopHotspot();
             } else {
               enableHotspotFromMenu();
             }
+            menuLastActivityMs = currentTime;
+            setActionHandled = true;
           }
-          menuLastActivityMs = currentTime;
-          setActionHandled = true;
         } else {
-          saveSettings();
-          systemMode = MODE_OPERATIONAL;
-          menuLastActivityMs = currentTime;
-          setActionHandled = true;
+          if (activeMenuItem == MENU_CAM_NUM) {
+            if (currentTime - setPressStartMs >= MENU_ENTER_HOLD_MS) {
+              pendingCameraNum = targetCameraNum;
+              systemMode = MODE_MENU;
+              menuLastActivityMs = currentTime;
+              setActionHandled = true;
+            }
+          } else if (isBrightnessMenuItem()) {
+            saveSettings();
+            systemMode = MODE_MENU;
+            menuLastActivityMs = currentTime;
+            setActionHandled = true;
+          }
         }
       }
     }
   }
   if (systemMode == MODE_MENU || systemMode == MODE_EDIT_VALUE) {
+    static unsigned long upPressStartMs = 0;
+    static unsigned long downPressStartMs = 0;
+    static bool upHoldAdjusting = false;
+    static bool downHoldAdjusting = false;
+    static unsigned long lastUpBrightRepeatMs = 0;
+    static unsigned long lastDownBrightRepeatMs = 0;
+
     if (readingUp != lastUpState) {
       lastDebounceTimeUp = currentTime;
     }
     if ((currentTime - lastDebounceTimeUp) > DEBOUNCE_DELAY) {
       if (readingUp == HIGH) {
-        upActionHandled = false;
-      } else if (!upActionHandled) {
-        if (systemMode == MODE_EDIT_VALUE) {
-          changeMenuValue(-1);
-        } else {
-          activeMenuItem = (activeMenuItem - 1 + MENU_COUNT) % MENU_COUNT;
+        upHoldAdjusting = false;
+        upPressStartMs = 0;
+      } else if (isBrightnessEditMode()) {
+        if (upPressStartMs == 0) upPressStartMs = currentTime;
+        if (!upActionHandled) {
+          adjustMenuBrightness(-1);
+          menuLastActivityMs = currentTime;
+          upActionHandled = true;
+        } else if (currentTime - upPressStartMs >= MENU_BRIGHT_HOLD_MS) {
+          if (!upHoldAdjusting) {
+            upHoldAdjusting = true;
+            lastUpBrightRepeatMs = currentTime;
+          } else if (currentTime - lastUpBrightRepeatMs >= MENU_BRIGHT_REPEAT_MS) {
+            adjustMenuBrightness(-1);
+            lastUpBrightRepeatMs = currentTime;
+            menuLastActivityMs = currentTime;
+          }
         }
+      } else if (systemMode == MODE_EDIT_VALUE && !upActionHandled) {
+        changeMenuValue(-1);
+        menuLastActivityMs = currentTime;
+        upActionHandled = true;
+      } else if (systemMode == MODE_MENU && !upActionHandled) {
+        activeMenuItem = (activeMenuItem - 1 + MENU_COUNT) % MENU_COUNT;
         menuLastActivityMs = currentTime;
         upActionHandled = true;
       }
@@ -1786,13 +1904,30 @@ void handleButtons() {
     }
     if ((currentTime - lastDebounceTimeDown) > DEBOUNCE_DELAY) {
       if (readingDown == HIGH) {
-        downActionHandled = false;
-      } else if (!downActionHandled) {
-        if (systemMode == MODE_EDIT_VALUE) {
-          changeMenuValue(1);
-        } else {
-          activeMenuItem = (activeMenuItem + 1) % MENU_COUNT;
+        downHoldAdjusting = false;
+        downPressStartMs = 0;
+      } else if (isBrightnessEditMode()) {
+        if (downPressStartMs == 0) downPressStartMs = currentTime;
+        if (!downActionHandled) {
+          adjustMenuBrightness(1);
+          menuLastActivityMs = currentTime;
+          downActionHandled = true;
+        } else if (currentTime - downPressStartMs >= MENU_BRIGHT_HOLD_MS) {
+          if (!downHoldAdjusting) {
+            downHoldAdjusting = true;
+            lastDownBrightRepeatMs = currentTime;
+          } else if (currentTime - lastDownBrightRepeatMs >= MENU_BRIGHT_REPEAT_MS) {
+            adjustMenuBrightness(1);
+            lastDownBrightRepeatMs = currentTime;
+            menuLastActivityMs = currentTime;
+          }
         }
+      } else if (systemMode == MODE_EDIT_VALUE && !downActionHandled) {
+        changeMenuValue(1);
+        menuLastActivityMs = currentTime;
+        downActionHandled = true;
+      } else if (systemMode == MODE_MENU && !downActionHandled) {
+        activeMenuItem = (activeMenuItem + 1) % MENU_COUNT;
         menuLastActivityMs = currentTime;
         downActionHandled = true;
       }
@@ -1806,16 +1941,6 @@ void handleButtons() {
 void changeMenuValue(int dir) {
   if (activeMenuItem == MENU_CAM_NUM) {
     pendingCameraNum = constrain(pendingCameraNum + dir, 1, 9);
-  } else if (activeMenuItem == MENU_TEXT_BRIGHT) {
-    pendingTextBrightness = constrain(pendingTextBrightness + dir * MENU_BRIGHTNESS_STEP,
-                                       MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
-    textBrightnessPercent = pendingTextBrightness;
-    applyDisplaySettings();
-  } else if (activeMenuItem == MENU_BG_BRIGHT) {
-    pendingBgBrightness = constrain(pendingBgBrightness + dir * MENU_BRIGHTNESS_STEP,
-                                    MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
-    backgroundBrightnessPercent = pendingBgBrightness;
-    applyDisplaySettings();
   }
 }
 
@@ -1825,14 +1950,10 @@ void saveSettings() {
       applyLocalCameraSelection(pendingCameraNum, "physical menu");
       break;
     case MENU_TEXT_BRIGHT:
-      textBrightnessPercent = pendingTextBrightness;
-      persistDisplaySettings();
-      applyDisplaySettings();
-      break;
     case MENU_BG_BRIGHT:
-      backgroundBrightnessPercent = pendingBgBrightness;
       persistDisplaySettings();
       applyDisplaySettings();
+      menuBrightnessPreview = false;
       break;
     default:
       break;
