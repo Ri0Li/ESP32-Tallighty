@@ -1,0 +1,1867 @@
+#include <Arduino.h>
+#include <WiFi.h>
+#include <SocketIOclient.h>
+#include <ArduinoJson.h>
+#include <Preferences.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_NeoMatrix.h>
+#include <Adafruit_NeoPixel.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <LittleFS.h>
+
+#define PIN_BUTTON_UP   0
+#define PIN_BUTTON_SET  1
+#define PIN_BUTTON_DOWN 3
+#define DATA_PIN_CAMERA 21
+#define DATA_PIN_TALENT 20
+#define AP_SSID_PREFIX "Tallighty-Setup-"
+#define AP_PASSWORD "13051368"
+// Two 8x8 panels, back-to-back, standing upright. r=0 → both GFX 0.
+// Portal rotate uses +r on camera and -r on talent so the sandwich keeps
+// one shared physical bottom (CW on the front is CCW on the back).
+#define MATRIX_NATIVE_ROTATION 0
+#define DEFAULT_CAMERA_ROTATION 0
+// SoftAP always uses the classic captive-portal address.
+static const IPAddress AP_IP(192, 168, 4, 1);
+static const IPAddress AP_GW(192, 168, 4, 1);
+static const IPAddress AP_MASK(255, 255, 255, 0);
+// SoftAP SSID / STA hostname share a stable 6-digit suffix from eFuse MAC.
+String ap_ssid;
+String device_hostname;
+
+Adafruit_NeoMatrix matrixCamera = Adafruit_NeoMatrix(8, 8, DATA_PIN_CAMERA,
+  NEO_MATRIX_TOP     + NEO_MATRIX_RIGHT +
+  NEO_MATRIX_COLUMNS + NEO_MATRIX_PROGRESSIVE,
+  NEO_GRB            + NEO_KHZ800);
+Adafruit_NeoMatrix matrixTalent = Adafruit_NeoMatrix(8, 8, DATA_PIN_TALENT,
+  NEO_MATRIX_TOP     + NEO_MATRIX_RIGHT +
+  NEO_MATRIX_COLUMNS + NEO_MATRIX_PROGRESSIVE,
+  NEO_GRB            + NEO_KHZ800);
+
+WebServer server(80);
+DNSServer dnsServer;
+Preferences preferences;
+
+bool captivePortalActive = false;
+bool configWebServerActive = false;
+bool hotspotUserDenied = false;
+bool apManualHold = false;
+unsigned long portalLastStartAttemptMs = 0;
+const unsigned long PORTAL_START_RETRY_MS = 5000;
+
+String wifi_ssid;
+String wifi_password;
+String ta_server_ip;
+const int ta_server_port  = 4455;
+SocketIOclient socket;
+
+String deviceId = "";
+// Stable TA listener identity (internalId). Reused on every connect so the
+// server rematches one client instead of accumulating duplicates per IP.
+String listenerClientId = "";
+bool listenerClientSent = false;
+bool isProgram = false;
+bool isPreview = false;
+String devicesPayload = "[]";
+String busOptionsPayload = "[]";
+String deviceStatesPayload = "[]";
+bool socketConnected = false;
+String pendingServerDeviceId = "";
+bool pendingServerDeviceIsReassign = false;
+enum WiFiConnectPhase { WIFI_PHASE_OFF, WIFI_CONNECTING, WIFI_CONNECTED, WIFI_FAILED };
+WiFiConnectPhase wifiPhase = WIFI_PHASE_OFF;
+unsigned long wifiPhaseStartedMs = 0;
+unsigned long wifiLastRetryMs = 0;
+const unsigned long WIFI_CONNECT_TIMEOUT_MS = 20000;
+const unsigned long WIFI_RETRY_INTERVAL_MS = 30000;
+
+enum SystemMode { MODE_OPERATIONAL, MODE_MENU, MODE_EDIT_VALUE };
+enum MenuItems {
+  MENU_CAM_NUM, MENU_TEXT_BRIGHT, MENU_BG_BRIGHT, MENU_SWAP, MENU_HOTSPOT, MENU_COUNT
+};
+SystemMode systemMode = MODE_OPERATIONAL;
+int activeMenuItem = MENU_CAM_NUM;
+unsigned long menuLastActivityMs = 0;
+const unsigned long MENU_TIMEOUT_MS = 5000;
+const unsigned long MENU_ENTER_HOLD_MS = 2000;
+const int MENU_BRIGHTNESS_MIN = 5;
+const int MENU_BRIGHTNESS_MAX = 100;
+const int MENU_BRIGHTNESS_STEP = 5;
+int targetCameraNum = 1;
+int pendingCameraNum = 1;
+int pendingTextBrightness = 5;
+int pendingBgBrightness = 5;
+int menuRevertTextBrightness = 5;
+int menuRevertBgBrightness = 5;
+int textBrightnessPercent = 5;
+int backgroundBrightnessPercent = 5;
+int cameraRotation = DEFAULT_CAMERA_ROTATION;
+bool screensSwapped = false;
+bool webSocketConfigured = false;
+bool socketBegun = false;
+bool configurationApplyPending = false;
+unsigned long configurationApplyAtMs = 0;
+bool factoryResetPending = false;
+unsigned long factoryResetAtMs = 0;
+const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 1200;
+bool portalRoutesRegistered = false;
+bool littleFsMounted = false;
+unsigned long startupDisplayInitializedMs = 0;
+unsigned long socketStatusDeadlineMs = 0;
+const unsigned long SOCKET_STATUS_TIMEOUT_MS = 10000;
+const unsigned long STARTUP_RGB_TEST_MS = 3000;
+const unsigned long STATUS_PULSE_MS = 4000;
+const unsigned long LINK_DROP_GRACE_MS = 5000;
+
+enum StatusUi {
+  STATUS_BOOT_RGB,
+  STATUS_SETUP,
+  STATUS_WIFI_CONNECTING,
+  STATUS_SOCKET_CONNECTING,
+  STATUS_NO_SERVER,
+  STATUS_WIFI_FAIL,
+  STATUS_SERVER_DOWN,
+  STATUS_TALLY,
+  STATUS_TALLY_GRACE
+};
+StatusUi statusUi = STATUS_BOOT_RGB;
+bool everFullyOk = false;
+bool wifiConnectCycleFailed = false;
+bool socketConnectCycleFailed = false;
+unsigned long linkDropSinceMs = 0;
+
+const char* statusUiName(StatusUi status) {
+  switch (status) {
+    case STATUS_BOOT_RGB: return "BOOT_RGB";
+    case STATUS_SETUP: return "SETUP";
+    case STATUS_WIFI_CONNECTING: return "WIFI_CONNECTING";
+    case STATUS_SOCKET_CONNECTING: return "SOCKET_CONNECTING";
+    case STATUS_NO_SERVER: return "NO_SERVER";
+    case STATUS_WIFI_FAIL: return "WIFI_FAIL";
+    case STATUS_SERVER_DOWN: return "SERVER_DOWN";
+    case STATUS_TALLY: return "TALLY";
+    case STATUS_TALLY_GRACE: return "TALLY_GRACE";
+    default: return "?";
+  }
+}
+
+void setHotspotUserDenied(bool denied, const char* reason) {
+  if (hotspotUserDenied == denied) return;
+  hotspotUserDenied = denied;
+  Serial.printf("[hotspot] userDenied=%d (%s)\n", denied ? 1 : 0, reason);
+}
+
+const uint8_t IMAGES_CHARS[][8] = {
+{ 0b00010000,0b00110000,0b00010000,0b00010000,0b00010000,0b00010000,0b00010000,0b00111000 },
+{ 0b00111000,0b01000100,0b00000100,0b00000100,0b00001000,0b00010000,0b00100000,0b01111100 },
+{ 0b00111000,0b01000100,0b00000100,0b00011000,0b00000100,0b00000100,0b01000100,0b00111000 },
+{ 0b00000100,0b00001100,0b00010100,0b00100100,0b01000100,0b01111100,0b00000100,0b00000100 },
+{ 0b01111100,0b01000000,0b01000000,0b01111000,0b00000100,0b00000100,0b01000100,0b00111000 },
+{ 0b00111000,0b01000100,0b01000000,0b01111000,0b01000100,0b01000100,0b01000100,0b00111000 },
+{ 0b01111100,0b00000100,0b00000100,0b00001000,0b00010000,0b00100000,0b00100000,0b00100000 },
+{ 0b00111000,0b01000100,0b01000100,0b00111000,0b01000100,0b01000100,0b01000100,0b00111000 },
+{ 0b00111000,0b01000100,0b01000100,0b01000100,0b00111100,0b00000100,0b01000100,0b00111000 },
+{ 0b00111000,0b01000100,0b01000100,0b01000100,0b01000100,0b01000100,0b01000100,0b00111000 }
+};
+
+const int IMAGES_CHARS_LEN = sizeof(IMAGES_CHARS) / sizeof(IMAGES_CHARS[0]);
+// IMAGES[7] — status icon (row-major; MSB = leftmost pixel, same as IMAGES_CHARS).
+const uint8_t WIFI_ICON[8] = {
+  0x3c, 0x42, 0x81, 0x3c, 0x42, 0x00, 0x18, 0x18
+};
+// Swap-screens menu icon (MSB = leftmost pixel, same as WIFI_ICON).
+const uint8_t SWAP_ICON[8] = {
+  0x38, 0x44, 0x44, 0x44, 0x5f, 0x4e, 0x04, 0x00
+};
+const uint8_t TEXT_BRIGHT_ICON[8] = {
+  0xff, 0xff, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18
+};
+const uint8_t BG_BRIGHT_ICON[8] = {
+  0x78, 0x44, 0x44, 0x78, 0x78, 0x44, 0x44, 0x78
+};
+
+void handlePortalPage() {
+  server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  server.sendHeader("Pragma", "no-cache");
+  if (!littleFsMounted) {
+    server.send(503, "text/html; charset=utf-8",
+      F("<!doctype html><html><body><h1>Setup page unavailable</h1>"
+        "<p>LittleFS mount failed. Flash the filesystem image "
+        "(pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs).</p>"
+        "</body></html>"));
+    return;
+  }
+  File file = LittleFS.open("/index.html", "r");
+  if (!file) {
+    Serial.println("[portal] /index.html missing — run uploadfs");
+    server.send(404, "text/html; charset=utf-8",
+      F("<!doctype html><html><body><h1>Setup page missing</h1>"
+        "<p>Upload LittleFS with data/index.html "
+        "(pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs).</p>"
+        "</body></html>"));
+    return;
+  }
+  const size_t fileSize = file.size();
+  Serial.printf("[portal] serve %s size=%u heap=%u\n",
+                server.uri().c_str(), static_cast<unsigned>(fileSize),
+                ESP.getFreeHeap());
+  // Chunked stream with yield — SoftAP + large HTML is more reliable than a
+  // single NetworkClient::write(Stream) pass under memory pressure.
+  server.setContentLength(fileSize);
+  server.send(200, "text/html; charset=utf-8", "");
+  uint8_t buf[1024];
+  size_t sent = 0;
+  while (file.available()) {
+    const size_t n = file.read(buf, sizeof(buf));
+    if (n == 0) break;
+    size_t off = 0;
+    while (off < n) {
+      const size_t w = server.client().write(buf + off, n - off);
+      if (w == 0) {
+        Serial.printf("[portal] write stall after %u/%u\n",
+                      static_cast<unsigned>(sent + off),
+                      static_cast<unsigned>(fileSize));
+        file.close();
+        return;
+      }
+      off += w;
+      yield();
+    }
+    sent += n;
+  }
+  file.close();
+  if (sent != fileSize) {
+    Serial.printf("[portal] incomplete sent=%u expected=%u\n",
+                  static_cast<unsigned>(sent), static_cast<unsigned>(fileSize));
+  }
+}
+
+uint8_t effectiveBrightnessPercent(int logicalPercent) {
+  const uint8_t roundedPercent = (6 * constrain(logicalPercent, 1, 100) + 5) / 10;
+  return roundedPercent > 0 ? roundedPercent : 1;
+}
+
+uint8_t effectiveTextBrightnessPercent() {
+  return effectiveBrightnessPercent(textBrightnessPercent);
+}
+
+uint8_t effectiveBackgroundBrightnessPercent() {
+  return effectiveBrightnessPercent(backgroundBrightnessPercent);
+}
+
+uint8_t panelBrightnessPercent() {
+  return max(effectiveTextBrightnessPercent(), effectiveBackgroundBrightnessPercent());
+}
+uint32_t colorAtBrightness(Adafruit_NeoMatrix& matrix, uint8_t red, uint8_t green,
+                           uint8_t blue, uint8_t brightnessPercent) {
+  const uint8_t panelPercent = panelBrightnessPercent();
+  const auto scale = [brightnessPercent, panelPercent](uint8_t component) {
+    return static_cast<uint8_t>((static_cast<uint16_t>(component) * brightnessPercent +
+                                 panelPercent / 2) / panelPercent);
+  };
+  return matrix.Color(scale(red), scale(green), scale(blue));
+}
+
+uint32_t textColor(Adafruit_NeoMatrix& matrix, uint8_t red, uint8_t green, uint8_t blue) {
+  return colorAtBrightness(matrix, red, green, blue, effectiveTextBrightnessPercent());
+}
+
+void applyDisplaySettings() {
+  textBrightnessPercent = constrain(textBrightnessPercent, 1, 100);
+  backgroundBrightnessPercent = constrain(backgroundBrightnessPercent, 1, 100);
+  cameraRotation = constrain(cameraRotation, 0, 3);
+  const uint8_t matrixBrightness = (panelBrightnessPercent() * 255 + 50) / 100;
+  matrixCamera.setBrightness(matrixBrightness);
+  matrixTalent.setBrightness(matrixBrightness);
+  // Camera +r, talent -r: same physical bottom when rotation changes.
+  const int r = cameraRotation;
+  matrixCamera.setRotation((MATRIX_NATIVE_ROTATION + r) % 4);
+  matrixTalent.setRotation((MATRIX_NATIVE_ROTATION - r + 4) % 4);
+}
+
+uint8_t tallyBackgroundComponent(uint8_t component) {
+  const uint8_t panelPercent = panelBrightnessPercent();
+  return (static_cast<uint16_t>(component) * effectiveBackgroundBrightnessPercent() +
+          panelPercent / 2) / panelPercent;
+}
+
+uint32_t selectedTallyColor(Adafruit_NeoMatrix& matrix) {
+  if (isProgram) {
+    return matrix.Color(tallyBackgroundComponent(255), 0, 0);
+  }
+  if (isPreview) {
+    return matrix.Color(0, tallyBackgroundComponent(255), 0);
+  }
+  return matrix.Color(0, 0, 0);
+}
+
+void persistDisplaySettings() {
+  if (!preferences.begin("tally-store", false)) return;
+  preferences.putUChar("camera", targetCameraNum);
+  preferences.putString("camera_device_id", deviceId);
+  preferences.putUChar("text_pct", textBrightnessPercent);
+  preferences.putUChar("bg_pct", backgroundBrightnessPercent);
+  preferences.putUChar("bright_schema", 4);
+  preferences.putUChar("rotation", cameraRotation);
+  preferences.putUChar("screen_swap", screensSwapped ? 1 : 0);
+  preferences.end();
+}
+
+// Map eFuse MAC into 6 decimal digits (0-9). Same chip => same identity.
+void initDeviceWifiIdentity() {
+  const uint64_t mac = ESP.getEfuseMac();
+  char suffix[7];
+  snprintf(suffix, sizeof(suffix), "%06u",
+           static_cast<unsigned>(mac % 1000000ULL));
+  ap_ssid = String(AP_SSID_PREFIX) + suffix;
+  device_hostname = String("tallighty-") + suffix;
+}
+
+// Stable listener UUID for Tally Arbiter `internalId`. Prefer NVS; otherwise
+// derive from eFuse MAC so the same chip always presents the same identity.
+void initListenerClientId() {
+  char macId[24];
+  const uint64_t mac = ESP.getEfuseMac();
+  snprintf(macId, sizeof(macId), "tallighty-%04X%08X",
+           static_cast<unsigned>((mac >> 32) & 0xFFFFU),
+           static_cast<unsigned>(mac & 0xFFFFFFFFULL));
+  const String chipId = String(macId);
+
+  if (!preferences.begin("tally-store", false)) {
+    listenerClientId = chipId;
+    return;
+  }
+  listenerClientId = preferences.isKey("listener_id")
+                       ? preferences.getString("listener_id", "")
+                       : String("");
+  if (listenerClientId.length() == 0 || listenerClientId.length() > 64) {
+    listenerClientId = chipId;
+    preferences.putString("listener_id", listenerClientId);
+  }
+  preferences.end();
+  Serial.printf("[boot] listener internalId=%s\n", listenerClientId.c_str());
+}
+
+void initDisplay() {
+  matrixCamera.begin();
+  matrixTalent.begin();
+  matrixCamera.setTextWrap(false);
+  matrixTalent.setTextWrap(false);
+  applyDisplaySettings();
+  startupDisplayInitializedMs = millis();
+}
+
+void clearDisplays() {
+  matrixCamera.fillScreen(0);
+  matrixTalent.fillScreen(0);
+}
+
+void showDisplays() {
+  matrixCamera.show();
+  matrixTalent.show();
+}
+
+static inline Adafruit_NeoMatrix* matForOffset(int offsetX) {
+  const bool talentSide = offsetX >= 8;
+  if (screensSwapped) {
+    return talentSide ? &matrixCamera : &matrixTalent;
+  }
+  return talentSide ? &matrixTalent : &matrixCamera;
+}
+
+static inline int localX(int globalX) {
+  return globalX % 8;
+}
+
+static void drawFromArray(const uint8_t arr[][8], int arrLen, int index, int offsetX, uint32_t color) {
+  if (index < 0 || index >= arrLen) return;
+  Adafruit_NeoMatrix* m = matForOffset(offsetX);
+  const int lx = localX(offsetX);
+  for (int row = 0; row < 8; row++) {
+    uint8_t rowb = arr[index][row];
+    for (int bit = 0; bit < 8; bit++) {
+      if (rowb & (1 << (7 - bit))) {
+        const int x = lx + bit;
+        if (x >= 0 && x < 8) m->drawPixel(x, row, color);
+      }
+    }
+  }
+}
+
+void drawCameraDigit(int offsetX, int camNum, uint32_t color);
+void drawHotspotIcon(int offsetX, uint8_t red, uint8_t green, uint8_t blue);
+void drawMenuIconAt(int offsetX, const uint8_t icon[8], uint32_t iconColor);
+void drawSwapIconAt(int offsetX, uint32_t iconColor);
+void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue);
+bool stationWifiConnected();
+bool isFullyOk();
+void renderTallyPanels(bool frontAsMenu);
+void renderStatusUi();
+
+void renderSystem() {
+  if (statusUi == STATUS_TALLY || statusUi == STATUS_TALLY_GRACE) {
+    renderTallyPanels(systemMode != MODE_OPERATIONAL);
+    return;
+  }
+  renderStatusUi();
+  if (systemMode != MODE_OPERATIONAL) {
+    Adafruit_NeoMatrix* front = matForOffset(0);
+    front->fillRect(localX(0), 0, 8, 8, 0);
+    drawFrontMenuSelection(0);
+  }
+}
+
+void renderTallyPanels(bool frontAsMenu) {
+  applyDisplaySettings();
+  const int frontX = 0;
+  const int backX = 8;
+  Adafruit_NeoMatrix* backDisplay = matForOffset(backX);
+  const int backLocalX = localX(backX);
+  backDisplay->fillRect(backLocalX, 0, 8, 8, selectedTallyColor(*backDisplay));
+  drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
+  if (frontAsMenu) {
+    drawFrontMenuSelection(frontX);
+    return;
+  }
+  Adafruit_NeoMatrix* frontDisplay = matForOffset(frontX);
+  const int frontLocalX = localX(frontX);
+  frontDisplay->fillRect(frontLocalX, 0, 8, 8, selectedTallyColor(*frontDisplay));
+  drawCameraDigit(frontX, targetCameraNum, textColor(*frontDisplay, 255, 255, 255));
+}
+
+void drawCameraDigit(int offsetX, int camNum, uint32_t color) {
+  const int digit = abs(camNum) % 10;
+  const int bitmapIndex = (digit == 0) ? 9 : digit - 1;
+  drawFromArray(IMAGES_CHARS, IMAGES_CHARS_LEN, bitmapIndex, offsetX, color);
+}
+
+void drawHotspotIconAt(int offsetX, uint32_t iconColor) {
+  Adafruit_NeoMatrix* m = matForOffset(offsetX);
+  const int lx = localX(offsetX);
+  for (int y = 0; y < 8; y++) {
+    const uint8_t rowb = WIFI_ICON[y];
+    for (int x = 0; x < 8; x++) {
+      if (rowb & (1 << (7 - x))) {
+        const int px = lx + x;
+        if (px >= 0 && px < 8) m->drawPixel(px, y, iconColor);
+      }
+    }
+  }
+}
+
+void drawHotspotIcon(int offsetX, uint8_t red, uint8_t green, uint8_t blue) {
+  Adafruit_NeoMatrix* m = matForOffset(offsetX);
+  drawHotspotIconAt(offsetX, textColor(*m, red, green, blue));
+}
+
+void drawSwapIconAt(int offsetX, uint32_t iconColor) {
+  drawMenuIconAt(offsetX, SWAP_ICON, iconColor);
+}
+
+void drawMenuIconAt(int offsetX, const uint8_t icon[8], uint32_t iconColor) {
+  Adafruit_NeoMatrix* m = matForOffset(offsetX);
+  const int lx = localX(offsetX);
+  for (int y = 0; y < 8; y++) {
+    const uint8_t rowb = icon[y];
+    for (int x = 0; x < 8; x++) {
+      if (rowb & (1 << (7 - x))) {
+        const int px = lx + x;
+        if (px >= 0 && px < 8) m->drawPixel(px, y, iconColor);
+      }
+    }
+  }
+}
+
+void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue) {
+  if (!captivePortalActive) {
+    red = 0; green = 85; blue = 255;
+    return;
+  }
+  if (isFullyOk()) {
+    red = 255; green = 0; blue = 0;
+    return;
+  }
+  red = 255; green = 255; blue = 255;
+}
+
+void drawFrontMenuSelection(int offsetX) {
+  Adafruit_NeoMatrix* m = matForOffset(offsetX);
+  const int lx = localX(offsetX);
+  switch (activeMenuItem) {
+    case MENU_CAM_NUM: {
+      if (systemMode != MODE_EDIT_VALUE || millis() % 400 < 200) {
+        const int displayNum =
+          (systemMode == MODE_EDIT_VALUE) ? pendingCameraNum : targetCameraNum;
+        m->setTextColor(textColor(*m, 96, 208, 255));
+        m->setTextSize(1);
+        m->setCursor(lx + 1, 0);
+        m->print(displayNum);
+      }
+      break;
+    }
+    case MENU_TEXT_BRIGHT: {
+      if (systemMode != MODE_EDIT_VALUE || millis() % 400 < 200) {
+        drawMenuIconAt(offsetX, TEXT_BRIGHT_ICON, textColor(*m, 255, 255, 255));
+      }
+      break;
+    }
+    case MENU_BG_BRIGHT: {
+      if (systemMode != MODE_EDIT_VALUE || millis() % 400 < 200) {
+        drawMenuIconAt(offsetX, BG_BRIGHT_ICON, textColor(*m, 255, 255, 255));
+      }
+      break;
+    }
+    case MENU_SWAP: {
+      const uint32_t iconColor = screensSwapped
+                                   ? textColor(*m, 0, 255, 0)
+                                   : textColor(*m, 96, 208, 255);
+      drawSwapIconAt(offsetX, iconColor);
+      break;
+    }
+    case MENU_HOTSPOT: {
+      uint8_t red, green, blue;
+      hotspotIconRgb(red, green, blue);
+      drawHotspotIcon(offsetX, red, green, blue);
+      break;
+    }
+  }
+}
+
+void showBootSplash() {
+  const uint8_t startupBrightness = (10 * 255 + 50) / 100;
+  matrixCamera.setBrightness(startupBrightness);
+  matrixTalent.setBrightness(startupBrightness);
+  matrixCamera.fillScreen(matrixCamera.Color(255, 0, 0));
+  matrixTalent.fillScreen(matrixTalent.Color(255, 0, 0));
+  showDisplays();
+}
+
+uint8_t statusPulsePercent() {
+  const unsigned long pulsePhase = millis() % STATUS_PULSE_MS;
+  const unsigned long halfPeriod = STATUS_PULSE_MS / 2;
+  const unsigned long risingPhase = (pulsePhase <= halfPeriod)
+                                      ? pulsePhase
+                                      : STATUS_PULSE_MS - pulsePhase;
+  return 2 + ((risingPhase * 8) / halfPeriod);
+}
+
+void renderStatusPulse(uint8_t bgR, uint8_t bgG, uint8_t bgB, bool fillBackground) {
+  const uint8_t pulsePercent = statusPulsePercent();
+  const uint8_t pulseBrightness = (pulsePercent * 255 + 50) / 100;
+  matrixCamera.setBrightness(pulseBrightness);
+  matrixTalent.setBrightness(pulseBrightness);
+  if (fillBackground) {
+    matrixCamera.fillScreen(matrixCamera.Color(bgR, bgG, bgB));
+    matrixTalent.fillScreen(matrixTalent.Color(bgR, bgG, bgB));
+  }
+  uint8_t iconR, iconG, iconB;
+  hotspotIconRgb(iconR, iconG, iconB);
+  drawHotspotIconAt(0, matrixCamera.Color(iconR, iconG, iconB));
+  drawHotspotIconAt(8, matrixTalent.Color(iconR, iconG, iconB));
+}
+
+void renderBootRgb() {
+  const unsigned long elapsedMs = millis() - startupDisplayInitializedMs;
+  const uint8_t phase = elapsedMs / 1000;
+  const uint8_t startupBrightness = (10 * 255 + 50) / 100;
+  matrixCamera.setBrightness(startupBrightness);
+  matrixTalent.setBrightness(startupBrightness);
+  matrixCamera.fillScreen(matrixCamera.Color(phase == 0 ? 255 : 0,
+                                             phase == 1 ? 255 : 0,
+                                             phase == 2 ? 255 : 0));
+  matrixTalent.fillScreen(matrixTalent.Color(phase == 0 ? 255 : 0,
+                                             phase == 1 ? 255 : 0,
+                                             phase == 2 ? 255 : 0));
+}
+
+void renderStatusUi() {
+  switch (statusUi) {
+    case STATUS_BOOT_RGB:
+      renderBootRgb();
+      break;
+    case STATUS_SETUP:
+    case STATUS_WIFI_FAIL:
+      renderStatusPulse(255, 0, 0, true);
+      break;
+    case STATUS_SERVER_DOWN:
+      renderStatusPulse(255, 0, 0, true);
+      break;
+    case STATUS_NO_SERVER:
+      renderStatusPulse(128, 0, 128, true);
+      break;
+    case STATUS_WIFI_CONNECTING:
+    case STATUS_SOCKET_CONNECTING:
+      renderStatusPulse(0, 0, 0, false);
+      break;
+    default:
+      break;
+  }
+}
+
+bool stationWifiConnected() {
+  return WiFi.status() == WL_CONNECTED;
+}
+
+bool isFullyOk() {
+  return stationWifiConnected() && webSocketConfigured && socketConnected;
+}
+
+bool statusRequiresSoftAp() {
+  switch (statusUi) {
+    case STATUS_SETUP:
+    case STATUS_WIFI_FAIL:
+    case STATUS_NO_SERVER:
+    case STATUS_SERVER_DOWN:
+      return true;
+    case STATUS_BOOT_RGB:
+      return wifi_ssid.length() == 0 || !everFullyOk;
+    default:
+      return false;
+  }
+}
+
+bool softApDesired() {
+  // Setup / fault statuses always need the portal. Clear sticky denial from
+  // finish-config or menu-off so the device cannot be stranded with red UI
+  // and SoftAP permanently off.
+  if (statusRequiresSoftAp()) {
+    setHotspotUserDenied(false, "fault/setup needs SoftAP");
+    return true;
+  }
+  if (hotspotUserDenied) return false;
+  if (statusUi == STATUS_TALLY) return apManualHold;
+  if (statusUi == STATUS_TALLY_GRACE) return false;
+  // WIFI_CONNECTING / SOCKET_CONNECTING: keep AP unless user denied.
+  return true;
+}
+
+void stopHotspotHardware();
+void startCaptivePortal();
+
+void syncSoftApPolicy() {
+  if (softApDesired()) {
+    if (!captivePortalActive &&
+        millis() - portalLastStartAttemptMs >= PORTAL_START_RETRY_MS) {
+      startCaptivePortal();
+    }
+  } else if (captivePortalActive && !(statusUi == STATUS_TALLY && apManualHold)) {
+    stopHotspotHardware();
+  }
+}
+
+void updateStatusUi() {
+  const StatusUi previous = statusUi;
+
+  if (millis() - startupDisplayInitializedMs < STARTUP_RGB_TEST_MS) {
+    statusUi = STATUS_BOOT_RGB;
+  } else {
+    const bool wifiOk = stationWifiConnected();
+    if (wifi_ssid.length() == 0) {
+      linkDropSinceMs = 0;
+      statusUi = STATUS_SETUP;
+    } else if (!wifiOk) {
+      if (everFullyOk) {
+        if (linkDropSinceMs == 0) linkDropSinceMs = millis();
+        if (millis() - linkDropSinceMs < LINK_DROP_GRACE_MS) {
+          statusUi = STATUS_TALLY_GRACE;
+        } else {
+          statusUi = STATUS_WIFI_FAIL;
+        }
+      } else if (!wifiConnectCycleFailed && wifiPhase == WIFI_CONNECTING) {
+        statusUi = STATUS_WIFI_CONNECTING;
+      } else {
+        statusUi = STATUS_WIFI_FAIL;
+      }
+    } else if (!webSocketConfigured) {
+      linkDropSinceMs = 0;
+      statusUi = STATUS_NO_SERVER;
+    } else if (!socketConnected) {
+      if (everFullyOk) {
+        if (linkDropSinceMs == 0) linkDropSinceMs = millis();
+        if (millis() - linkDropSinceMs < LINK_DROP_GRACE_MS) {
+          statusUi = STATUS_TALLY_GRACE;
+        } else {
+          socketConnectCycleFailed = true;
+          statusUi = STATUS_SERVER_DOWN;
+        }
+      } else if (!socketConnectCycleFailed) {
+        if (socketStatusDeadlineMs == 0) {
+          socketStatusDeadlineMs = millis() + SOCKET_STATUS_TIMEOUT_MS;
+        } else if (millis() >= socketStatusDeadlineMs) {
+          socketConnectCycleFailed = true;
+          statusUi = STATUS_SERVER_DOWN;
+        } else {
+          statusUi = STATUS_SOCKET_CONNECTING;
+        }
+      } else {
+        statusUi = STATUS_SERVER_DOWN;
+      }
+    } else {
+      linkDropSinceMs = 0;
+      socketStatusDeadlineMs = 0;
+      socketConnectCycleFailed = false;
+      wifiConnectCycleFailed = false;
+      if (!everFullyOk) {
+        everFullyOk = true;
+        applyDisplaySettings();
+      }
+      if (statusUi != STATUS_TALLY) {
+        apManualHold = false;
+      }
+      setHotspotUserDenied(false, "fully OK / tally");
+      statusUi = STATUS_TALLY;
+    }
+  }
+
+  if (statusUi != previous) {
+    Serial.printf("[status] %s -> %s\n", statusUiName(previous), statusUiName(statusUi));
+  }
+}
+#ifdef C3_MINI_WIFI_COMPAT
+
+void configureC3MiniPortalWiFi() {
+  WiFi.setSleep(WIFI_PS_NONE);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+}
+#endif
+
+void startWiFiConnect() {
+  if (wifi_ssid.length() == 0) {
+    wifiPhase = WIFI_FAILED;
+    wifiConnectCycleFailed = true;
+    Serial.println("[wifi] STA connect skipped (no SSID)");
+    return;
+  }
+  WiFi.mode(captivePortalActive ? WIFI_AP_STA : WIFI_STA);
+  WiFi.setSleep(WIFI_PS_NONE);
+  WiFi.setAutoReconnect(true);
+  if (device_hostname.length() > 0) {
+    WiFi.setHostname(device_hostname.c_str());
+  }
+#ifdef C3_MINI_WIFI_COMPAT
+  configureC3MiniPortalWiFi();
+#endif
+  Serial.printf("[wifi] STA connecting ssid=%s hostname=%s apActive=%d\n",
+                wifi_ssid.c_str(), device_hostname.c_str(), captivePortalActive ? 1 : 0);
+  if (wifi_password.length() > 0) {
+    WiFi.begin(wifi_ssid.c_str(), wifi_password.c_str());
+  } else {
+    WiFi.begin(wifi_ssid.c_str());
+  }
+  wifiPhase = WIFI_CONNECTING;
+  wifiPhaseStartedMs = millis();
+}
+
+void pollWiFiConnect() {
+  if (wifiPhase != WIFI_CONNECTING) {
+    return;
+  }
+  if (WiFi.status() == WL_CONNECTED) {
+    wifiPhase = WIFI_CONNECTED;
+    wifiConnectCycleFailed = false;
+    Serial.printf("[wifi] STA connected ip=%s\n", WiFi.localIP().toString().c_str());
+    return;
+  }
+  if (millis() - wifiPhaseStartedMs >= WIFI_CONNECT_TIMEOUT_MS) {
+    wifiPhase = WIFI_FAILED;
+    wifiConnectCycleFailed = true;
+    wifiLastRetryMs = millis();
+    Serial.printf("[wifi] STA connect timeout ssid=%s status=%d\n",
+                  wifi_ssid.c_str(), static_cast<int>(WiFi.status()));
+  }
+}
+
+String jsonIdentifier(JsonVariantConst value) {
+  if (value.is<const char*>()) return String(value.as<const char*>());
+  String result;
+  serializeJson(value, result);
+  return result;
+}
+
+int cameraNumberFromName(const String& name) {
+  int number = 0;
+  bool foundNumber = false;
+  for (size_t i = 0; i < name.length(); ++i) {
+    if (isDigit(name[i])) {
+      number = number * 10 + (name[i] - '0');
+      foundNumber = true;
+    } else if (foundNumber) {
+      break;
+    }
+  }
+  return number;
+}
+
+String busTypeForId(const String& busId) {
+  JsonDocument buses;
+  if (deserializeJson(buses, busOptionsPayload)) return "";
+  for (JsonVariantConst bus : buses.as<JsonArrayConst>()) {
+    if (jsonIdentifier(bus["id"]) == busId) {
+      return String(bus["type"] | "");
+    }
+  }
+  return "";
+}
+
+int cameraNumberForDeviceId(const String& deviceIdToFind) {
+  JsonDocument devices;
+  if (deserializeJson(devices, devicesPayload)) return 0;
+  for (JsonVariantConst device : devices.as<JsonArrayConst>()) {
+    if (jsonIdentifier(device["id"]) == deviceIdToFind) {
+      return cameraNumberFromName(String(device["name"] | ""));
+    }
+  }
+  return 0;
+}
+
+void refreshSelectedCameraTally(const char* origin);
+
+String deviceIdForCameraNumber(int camera) {
+  JsonDocument devices;
+  if (deserializeJson(devices, devicesPayload)) return "";
+  for (JsonVariantConst device : devices.as<JsonArrayConst>()) {
+    if (cameraNumberFromName(String(device["name"] | "")) != camera) continue;
+    const String id = jsonIdentifier(device["id"]);
+    if (id.length() > 0) return id;
+  }
+  return "";
+}
+
+void registerListenerClient() {
+  if (!socketBegun || !socketConnected) return;
+  if (deviceId.length() == 0) return;
+  if (listenerClientId.length() == 0) initListenerClientId();
+  // Always reuse the same internalId. TA AddListenerClient rematches an
+  // inactive row when deviceId+listenerType+ip match; without a stable id and
+  // with repeated connects on camera switch, the UI accumulates duplicates.
+  String listener = "[\"listenerclient_connect\",{\"deviceId\":\"" + deviceId +
+                    "\",\"internalId\":\"" + listenerClientId +
+                    "\",\"listenerType\":\"Tallighty-Node\",\"canBeReassigned\":true,"
+                    "\"canBeFlashed\":true,\"supportsChat\":false}]";
+  socket.sendEVENT(listener);
+  listenerClientSent = true;
+  Serial.printf("[socket] listenerclient_connect deviceId=%s internalId=%s\n",
+                deviceId.c_str(), listenerClientId.c_str());
+}
+
+// Update the linked TA device for this already-registered listener (same
+// socket / same internalId). Prefer this over another listenerclient_connect.
+void reassignListenerClient(const String& oldDeviceId, const String& newDeviceId) {
+  if (!socketBegun || !socketConnected) return;
+  if (oldDeviceId.length() == 0 || newDeviceId.length() == 0) return;
+  if (oldDeviceId == newDeviceId) return;
+  if (!listenerClientSent) {
+    registerListenerClient();
+    return;
+  }
+  String payload = "[\"listener_reassign_object\",{\"oldDeviceId\":\"" + oldDeviceId +
+                   "\",\"newDeviceId\":\"" + newDeviceId + "\"}]";
+  socket.sendEVENT(payload);
+  Serial.printf("[socket] listener_reassign_object %s→%s\n",
+                oldDeviceId.c_str(), newDeviceId.c_str());
+}
+
+void clearSelectedDeviceStateCache() {
+  deviceStatesPayload = "[]";
+  isProgram = false;
+  isPreview = false;
+}
+
+void applyLocalCameraSelection(int camera, const char* origin) {
+  camera = constrain(camera, 1, 9);
+  const int previousCamera = targetCameraNum;
+  const String previousDeviceId = deviceId;
+  targetCameraNum = pendingCameraNum = camera;
+  pendingServerDeviceId = "";
+  pendingServerDeviceIsReassign = false;
+  // Drop previous camera's cached tally so leftovers cannot linger.
+  clearSelectedDeviceStateCache();
+  deviceId = deviceIdForCameraNumber(camera);
+  Serial.printf("[cam] switch %d→%d deviceId=%s (%s)\n", previousCamera, camera,
+                deviceId.length() > 0 ? deviceId.c_str() : "(none)", origin);
+  persistDisplaySettings();
+  // Same listener identity: update assignment in place — never mint a new client.
+  if (previousDeviceId.length() > 0 && deviceId.length() > 0 &&
+      previousDeviceId != deviceId) {
+    reassignListenerClient(previousDeviceId, deviceId);
+  } else if (!listenerClientSent) {
+    registerListenerClient();
+  }
+  requestSelectedDeviceStateSnapshot();
+}
+
+bool cachedDeviceStatesAvailable() {
+  JsonDocument states;
+  return !deserializeJson(states, deviceStatesPayload) &&
+         states.as<JsonArrayConst>().size() > 0;
+}
+
+void recomputeTallyFromCachedStates() {
+  JsonDocument document;
+  if (deserializeJson(document, deviceStatesPayload)) {
+    return;
+  }
+  const JsonArrayConst states = document.as<JsonArrayConst>();
+  isProgram = false;
+  isPreview = false;
+  for (JsonVariantConst state : states) {
+    JsonArrayConst sources = state["sources"].as<JsonArrayConst>();
+    if (sources.isNull() || sources.size() == 0) continue;
+    const String deviceStateId = jsonIdentifier(state["deviceId"]);
+    if (deviceId.length() > 0) {
+      if (deviceStateId != deviceId) continue;
+    } else if (cameraNumberForDeviceId(deviceStateId) != targetCameraNum) {
+      continue;
+    }
+    const String busType = busTypeForId(jsonIdentifier(state["busId"]));
+    if (busType == "program") isProgram = true;
+    if (busType == "preview") isPreview = true;
+  }
+}
+
+void sendSocketEvent(JsonDocument& packet) {
+  if (!socketBegun || !socketConnected) return;
+  String serialized;
+  serializeJson(packet, serialized);
+  socket.sendEVENT(serialized);
+}
+
+void requestSelectedDeviceStateSnapshot() {
+  if (!socketBegun || !socketConnected) return;
+  String id = deviceId;
+  if (id.length() == 0) {
+    id = deviceIdForCameraNumber(targetCameraNum);
+  }
+  if (id.length() == 0) {
+    socket.sendEVENT("[\"devices\"]");
+    return;
+  }
+  JsonDocument request;
+  JsonArray event = request.to<JsonArray>();
+  event.add("device_states");
+  event.add(id);
+  sendSocketEvent(request);
+}
+
+void applyServerCameraAssignment(const String& newDeviceId, const char* source) {
+  const bool authoritativeReassign = strcmp(source, "reassign") == 0;
+  const String previousDeviceId = deviceId;
+  const int cameraNumber = cameraNumberForDeviceId(newDeviceId);
+  if (cameraNumber < 1 || cameraNumber > 9) {
+    pendingServerDeviceId = newDeviceId;
+    pendingServerDeviceIsReassign = authoritativeReassign;
+    deviceId = newDeviceId;
+    persistDisplaySettings();
+    if (authoritativeReassign && previousDeviceId.length() > 0 &&
+        previousDeviceId != newDeviceId) {
+      reassignListenerClient(previousDeviceId, newDeviceId);
+    } else if (!listenerClientSent) {
+      registerListenerClient();
+    }
+    if (socketBegun && socketConnected) socket.sendEVENT("[\"devices\"]");
+    return;
+  }
+  deviceId = newDeviceId;
+  pendingServerDeviceId = "";
+  pendingServerDeviceIsReassign = false;
+  persistDisplaySettings();
+  if (authoritativeReassign) {
+    const int previousCamera = targetCameraNum;
+    targetCameraNum = pendingCameraNum = cameraNumber;
+    clearSelectedDeviceStateCache();
+    Serial.printf("[cam] switch %d→%d deviceId=%s (reassign)\n", previousCamera,
+                  cameraNumber, deviceId.c_str());
+    persistDisplaySettings();
+    if (previousDeviceId.length() > 0 && previousDeviceId != newDeviceId) {
+      reassignListenerClient(previousDeviceId, newDeviceId);
+    } else if (!listenerClientSent) {
+      registerListenerClient();
+    }
+    requestSelectedDeviceStateSnapshot();
+  } else if (!listenerClientSent) {
+    registerListenerClient();
+  }
+  if (socketBegun && socketConnected) socket.sendEVENT("[\"devices\"]");
+}
+
+void updateDevices(JsonVariantConst data) {
+  JsonArrayConst devices = data.as<JsonArrayConst>();
+  if (devices.isNull()) devices = data["devices"].as<JsonArrayConst>();
+  if (devices.isNull()) {
+    return;
+  }
+  serializeJson(devices, devicesPayload);
+  if (pendingServerDeviceId.length() > 0) {
+    applyServerCameraAssignment(
+        pendingServerDeviceId,
+        pendingServerDeviceIsReassign ? "reassign" : "deviceId");
+  } else if (deviceId.length() == 0) {
+    const String matchedDeviceId = deviceIdForCameraNumber(targetCameraNum);
+    if (matchedDeviceId.length() > 0) {
+      deviceId = matchedDeviceId;
+      persistDisplaySettings();
+      // First device binding after connect — register once with stable id.
+      if (!listenerClientSent) registerListenerClient();
+    }
+  }
+  requestSelectedDeviceStateSnapshot();
+  if (cachedDeviceStatesAvailable()) {
+    recomputeTallyFromCachedStates();
+    return;
+  }
+  isProgram = false;
+  isPreview = false;
+  for (JsonVariantConst device : devices) {
+    const int cameraNumber = cameraNumberFromName(String(device["name"] | ""));
+    const int mode = device["mode"] | 0;
+    if (cameraNumber == targetCameraNum && mode != 0) {
+      isProgram = mode == 1;
+      isPreview = mode == 2;
+    }
+  }
+}
+
+void updateBusOptions(JsonVariantConst data) {
+  JsonArrayConst buses = data.as<JsonArrayConst>();
+  if (buses.isNull()) buses = data["bus_options"].as<JsonArrayConst>();
+  if (buses.isNull()) {
+    return;
+  }
+  serializeJson(buses, busOptionsPayload);
+  if (cachedDeviceStatesAvailable()) recomputeTallyFromCachedStates();
+}
+
+void updateDeviceStates(JsonVariantConst data) {
+  JsonArrayConst states = data.as<JsonArrayConst>();
+  if (states.isNull()) states = data["device_states"].as<JsonArrayConst>();
+  if (states.isNull()) {
+    return;
+  }
+
+  // Keep only the selected camera's device — ignore other-device pushes so they
+  // cannot overwrite tally, and never merge multi-device history into the cache.
+  JsonDocument selectedDocument;
+  JsonArray selectedStates = selectedDocument.to<JsonArray>();
+  bool sawSelected = false;
+  bool sawOther = false;
+  for (JsonVariantConst state : states) {
+    const String stateDeviceId = jsonIdentifier(state["deviceId"]);
+    if (stateDeviceId.length() == 0) continue;
+    if (deviceId.length() > 0) {
+      if (stateDeviceId == deviceId) {
+        selectedStates.add(state);
+        sawSelected = true;
+      } else {
+        sawOther = true;
+      }
+    } else if (cameraNumberForDeviceId(stateDeviceId) == targetCameraNum) {
+      selectedStates.add(state);
+      sawSelected = true;
+    } else {
+      sawOther = true;
+    }
+  }
+  if (!sawSelected && sawOther) {
+    return;
+  }
+
+  serializeJson(selectedStates, deviceStatesPayload);
+  recomputeTallyFromCachedStates();
+}
+
+void refreshSelectedCameraTally(const char* origin) {
+  (void)origin;
+  requestSelectedDeviceStateSnapshot();
+  if (cachedDeviceStatesAvailable()) {
+    recomputeTallyFromCachedStates();
+  }
+}
+
+void socketEvent(socketIOmessageType_t type, uint8_t* payload, size_t length) {
+  switch (type) {
+    case sIOtype_CONNECT: {
+      socketConnected = true;
+      listenerClientSent = false;
+      socketConnectCycleFailed = false;
+      socketStatusDeadlineMs = 0;
+      Serial.printf("[socket] connected %s:%d\n", ta_server_ip.c_str(), ta_server_port);
+      registerListenerClient();
+      requestSelectedDeviceStateSnapshot();
+      break;
+    }
+    case sIOtype_DISCONNECT:
+      socketConnected = false;
+      listenerClientSent = false;
+      Serial.println("[socket] disconnected");
+      break;
+    case sIOtype_ERROR:
+      Serial.println("[socket] error");
+      break;
+    case sIOtype_EVENT: {
+      JsonDocument event;
+      if (deserializeJson(event, payload, length)) {
+        return;
+      }
+      JsonArrayConst packet = event.as<JsonArrayConst>();
+      if (packet.isNull() || packet.size() < 1) return;
+      const String eventName = String(packet[0] | "");
+      JsonVariantConst data = packet[1];
+      if (eventName == "flash") {
+        triggerHardwareFlashRoutine();
+      } else if (eventName == "reassign") {
+        if (packet.size() < 3 || !packet[1].is<const char*>() ||
+            !packet[2].is<const char*>()) {
+          return;
+        }
+        const String newDeviceId = String(packet[2].as<const char*>());
+        if (newDeviceId.length() == 0 || newDeviceId.length() > 128) {
+          return;
+        }
+        applyServerCameraAssignment(newDeviceId, "reassign");
+      } else if (eventName == "deviceId") {
+        if (data.is<const char*>()) {
+          const String configuredDeviceId = String(data.as<const char*>());
+          if (configuredDeviceId.length() > 0 && configuredDeviceId.length() <= 128) {
+            applyServerCameraAssignment(configuredDeviceId, "deviceId");
+          }
+        }
+      } else if (eventName == "bus_options") {
+        updateBusOptions(data);
+      } else if (eventName == "devices") {
+        updateDevices(data);
+      } else if (eventName == "device_states") {
+        updateDeviceStates(data);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+void stopWebSocketClient() {
+  if (socketBegun) {
+    socket.disconnect();
+  }
+  socketConnected = false;
+  listenerClientSent = false;
+  socketBegun = false;
+  webSocketConfigured = false;
+}
+
+void configureWebSocket() {
+  webSocketConfigured = ta_server_ip.length() > 0;
+  if (!webSocketConfigured) {
+    stopWebSocketClient();
+    Serial.println("[socket] not configured (no server IP)");
+    Serial.flush();
+    return;
+  }
+  if (socketBegun) {
+    socket.disconnect();
+    socketBegun = false;
+  }
+  socketConnected = false;
+  listenerClientSent = false;
+  socket.onEvent(socketEvent);
+  socket.begin(ta_server_ip.c_str(), ta_server_port, "/socket.io/?EIO=3");
+  socket.setReconnectInterval(5000);
+  socketBegun = true;
+  Serial.printf("[socket] begin %s:%d\n", ta_server_ip.c_str(), ta_server_port);
+  Serial.flush();
+}
+
+bool mountLittleFs() {
+  // Do not auto-format on mount failure: formatting wipes a previously
+  // uploaded data/index.html and leaves the captive portal empty.
+  littleFsMounted = LittleFS.begin(false);
+  if (!littleFsMounted) {
+    Serial.println("[boot] LittleFS mount FAIL — flash uploadfs (no auto-format)");
+    Serial.flush();
+    return false;
+  }
+  Serial.println("[boot] LittleFS mount ok");
+  if (LittleFS.exists("/index.html")) {
+    File index = LittleFS.open("/index.html", "r");
+    const size_t size = index ? index.size() : 0;
+    if (index) index.close();
+    Serial.printf("[boot] /index.html present size=%u\n", static_cast<unsigned>(size));
+  } else {
+    Serial.println("[boot] /index.html MISSING — run: pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs");
+  }
+  Serial.flush();
+  return true;
+}
+
+void initNetworkSubsystem() {
+  mountLittleFs();
+  initDeviceWifiIdentity();
+  initListenerClientId();
+  Serial.printf("[boot] SoftAP ssid=%s hostname=%s\n",
+                ap_ssid.c_str(), device_hostname.c_str());
+  Serial.flush();
+  // Hostname must be set before SoftAP / STA bring-up.
+  WiFi.setHostname(device_hostname.c_str());
+  if (!preferences.begin("tally-store", false)) {
+    Serial.println("[boot] preferences open failed");
+  }
+  const bool hasStoredSSID = preferences.isKey("ssid");
+  if (hasStoredSSID) {
+    String storedSSID = preferences.getString("ssid", "");
+    if (storedSSID.length() > 0) {
+      wifi_ssid = storedSSID;
+    }
+  }
+  if (preferences.isKey("pass")) {
+    wifi_password = preferences.getString("pass", "");
+  }
+  if (preferences.isKey("server_ip")) {
+    String storedServer = preferences.getString("server_ip", "");
+    if (storedServer.length() > 0) {
+      ta_server_ip = storedServer;
+    }
+  }
+  targetCameraNum = constrain(preferences.getUChar("camera", targetCameraNum), 1, 9);
+  pendingCameraNum = targetCameraNum;
+  deviceId = preferences.isKey("camera_device_id")
+               ? preferences.getString("camera_device_id", "")
+               : String("");
+  if (preferences.isKey("pending_camera")) preferences.remove("pending_camera");
+  if (preferences.isKey("producer_user")) preferences.remove("producer_user");
+  if (preferences.isKey("producer_pass")) preferences.remove("producer_pass");
+  if (preferences.isKey("text_pct")) {
+    textBrightnessPercent = constrain(preferences.getUChar("text_pct", 5), 1, 100);
+  } else if (preferences.isKey("bright_pct")) {
+    textBrightnessPercent = constrain(preferences.getUChar("bright_pct", 5), 1, 100);
+  } else {
+    const uint8_t legacyBrightness = preferences.getUChar("brightness", 26);
+    textBrightnessPercent = constrain((legacyBrightness * 50 + 127) / 255, 1, 50);
+  }
+  backgroundBrightnessPercent = preferences.isKey("bg_pct")
+                                  ? constrain(preferences.getUChar("bg_pct", textBrightnessPercent), 1, 100)
+                                  : textBrightnessPercent;
+  preferences.putUChar("text_pct", textBrightnessPercent);
+  preferences.putUChar("bg_pct", backgroundBrightnessPercent);
+  preferences.putUChar("bright_schema", 4);
+  if (preferences.isKey("bright_pct")) preferences.remove("bright_pct");
+  if (preferences.isKey("brightness")) preferences.remove("brightness");
+  const uint8_t storedRotation = constrain(preferences.getUChar("rotation", DEFAULT_CAMERA_ROTATION), 0, 3);
+  cameraRotation = constrain(preferences.getUChar("rot_left", storedRotation), 0, 3);
+  preferences.putUChar("rotation", cameraRotation);
+  screensSwapped = preferences.getUChar("screen_swap", 0) != 0;
+  if (preferences.isKey("rot_left")) preferences.remove("rot_left");
+  if (preferences.isKey("rot_right")) preferences.remove("rot_right");
+  if (preferences.isKey("flip")) preferences.remove("flip");
+  pendingTextBrightness = textBrightnessPercent;
+  pendingBgBrightness = backgroundBrightnessPercent;
+  preferences.end();
+  applyDisplaySettings();
+  Serial.printf("[boot] cfg ssid=%s server=%s cam=%d\n",
+                wifi_ssid.length() ? wifi_ssid.c_str() : "(none)",
+                ta_server_ip.length() ? ta_server_ip.c_str() : "(none)",
+                targetCameraNum);
+  Serial.flush();
+
+  // SoftAP / portal must come up even with empty server IP and empty FS.
+  // Bring WiFi up before WebServer / Socket.IO so FreeRTOS wifi locks exist.
+  wifiLastRetryMs = millis();
+  portalLastStartAttemptMs = millis() - PORTAL_START_RETRY_MS;
+  updateStatusUi();
+  Serial.println("[boot] SoftAP policy");
+  Serial.flush();
+  syncSoftApPolicy();
+  Serial.println("[boot] config web server");
+  Serial.flush();
+  startConfigWebServer();
+
+  configureWebSocket();
+  if (wifi_ssid.length() > 0) {
+    startWiFiConnect();
+  }
+}
+
+void maintainNetworkConnections() {
+  if (wifi_ssid.length() > 0) {
+    if (wifiPhase == WIFI_CONNECTING) {
+      pollWiFiConnect();
+    } else if (WiFi.status() != WL_CONNECTED) {
+      if (wifiPhase == WIFI_CONNECTED) {
+        wifiPhase = WIFI_FAILED;
+        wifiConnectCycleFailed = true;
+        Serial.printf("[wifi] STA lost link status=%d\n", static_cast<int>(WiFi.status()));
+      }
+      unsigned long now = millis();
+      if (wifiPhase != WIFI_CONNECTING && now - wifiLastRetryMs >= WIFI_RETRY_INTERVAL_MS) {
+        wifiLastRetryMs = now;
+        startWiFiConnect();
+      }
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+      if (wifiPhase != WIFI_CONNECTED) {
+        wifiPhase = WIFI_CONNECTED;
+        wifiConnectCycleFailed = false;
+        Serial.printf("[wifi] STA recovered ip=%s\n", WiFi.localIP().toString().c_str());
+      }
+      if (webSocketConfigured && socketBegun) {
+        socket.loop();
+      }
+    }
+  }
+  updateStatusUi();
+  syncSoftApPolicy();
+}
+
+void triggerHardwareFlashRoutine() {
+  for(int i = 0; i < 4; i++) {
+    matrixCamera.fillScreen(matrixCamera.Color(255, 255, 255));
+    matrixTalent.fillScreen(matrixTalent.Color(255, 255, 255));
+    matrixCamera.show();
+    matrixTalent.show();
+    delay(100);
+    matrixCamera.fillScreen(0);
+    matrixTalent.fillScreen(0);
+    matrixCamera.show();
+    matrixTalent.show();
+    delay(100);
+  }
+}
+
+void stopHotspotHardware() {
+  if (!captivePortalActive) return;
+  Serial.println("[hotspot] SoftAP stop");
+  dnsServer.stop();
+  captivePortalActive = false;
+  WiFi.softAPdisconnect(false);
+  WiFi.mode(WIFI_STA);
+}
+
+void stopHotspot() {
+  setHotspotUserDenied(true, "menu off");
+  apManualHold = false;
+  stopHotspotHardware();
+}
+
+void enableHotspotFromMenu() {
+  setHotspotUserDenied(false, "menu on");
+  if (isFullyOk()) apManualHold = true;
+  startCaptivePortal();
+}
+
+bool validPortalValue(const String& value, size_t maxLength) {
+  if (value.length() == 0 || value.length() > maxLength) return false;
+  for (size_t i = 0; i < value.length(); ++i) {
+    const uint8_t c = static_cast<uint8_t>(value[i]);
+    if (c < 0x20 || c == 0x7f) return false;
+  }
+  return true;
+}
+
+bool boundedIntegerArg(const char* name, int minimum, int maximum, int& result) {
+  if (!server.hasArg(name)) return false;
+  const String value = server.arg(name);
+  if (value.length() == 0 || value.length() > 3) return false;
+  for (size_t i = 0; i < value.length(); ++i) {
+    if (!isDigit(value[i])) return false;
+  }
+  result = value.toInt();
+  return result >= minimum && result <= maximum;
+}
+
+bool loadDisplayArguments(int& camera, int& textBrightness, int& backgroundBrightness,
+                          int& newCameraRotation, bool& newScreensSwapped) {
+  if (!boundedIntegerArg("camera", 1, 9, camera) ||
+      !boundedIntegerArg("text_brightness", 1, 100, textBrightness) ||
+      !boundedIntegerArg("background_brightness", 1, 100, backgroundBrightness) ||
+      !boundedIntegerArg("rotation", 0, 3, newCameraRotation)) return false;
+  int swapArg = 0;
+  if (server.hasArg("screen_swap")) {
+    if (!boundedIntegerArg("screen_swap", 0, 1, swapArg)) return false;
+    newScreensSwapped = swapArg != 0;
+  } else {
+    newScreensSwapped = screensSwapped;
+  }
+  return true;
+}
+
+void applyDisplayArguments(int textBrightness, int backgroundBrightness, int newCameraRotation,
+                           bool newScreensSwapped) {
+  textBrightnessPercent = textBrightness;
+  backgroundBrightnessPercent = backgroundBrightness;
+  cameraRotation = newCameraRotation;
+  screensSwapped = newScreensSwapped;
+  applyDisplaySettings();
+  refreshSelectedCameraTally("portal");
+}
+
+void previewDisplaySettings() {
+  int camera, textBrightness, backgroundBrightness, newCameraRotation;
+  bool newScreensSwapped;
+  if (!loadDisplayArguments(camera, textBrightness, backgroundBrightness, newCameraRotation,
+                            newScreensSwapped)) {
+    server.send(400, "text/plain", "Invalid display settings.");
+    return;
+  }
+  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped);
+  const int previousCamera = targetCameraNum;
+  const int nextCamera = constrain(camera, 1, 9);
+  targetCameraNum = pendingCameraNum = nextCamera;
+  pendingServerDeviceId = "";
+  pendingServerDeviceIsReassign = false;
+  if (previousCamera != nextCamera) {
+    const String previousDeviceId = deviceId;
+    clearSelectedDeviceStateCache();
+    deviceId = deviceIdForCameraNumber(nextCamera);
+    Serial.printf("[cam] switch %d→%d deviceId=%s (portal preview)\n", previousCamera,
+                  nextCamera, deviceId.length() > 0 ? deviceId.c_str() : "(none)");
+    if (previousDeviceId.length() > 0 && deviceId.length() > 0 &&
+        previousDeviceId != deviceId) {
+      reassignListenerClient(previousDeviceId, deviceId);
+    } else if (!listenerClientSent) {
+      registerListenerClient();
+    }
+  }
+  refreshSelectedCameraTally("portal preview");
+  server.send(200, "text/plain", "Display preview updated.");
+}
+
+void saveDisplaySettings() {
+  int camera, textBrightness, backgroundBrightness, newCameraRotation;
+  bool newScreensSwapped;
+  if (!loadDisplayArguments(camera, textBrightness, backgroundBrightness, newCameraRotation,
+                            newScreensSwapped)) {
+    server.send(400, "text/plain", "Invalid display settings.");
+    return;
+  }
+  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped);
+  applyLocalCameraSelection(camera, "portal");
+  server.send(200, "text/plain", "Display settings saved.");
+}
+
+void resetRotationSettings() {
+  cameraRotation = DEFAULT_CAMERA_ROTATION;
+  screensSwapped = false;
+  applyDisplaySettings();
+  persistDisplaySettings();
+  refreshSelectedCameraTally("portal");
+  server.send(200, "text/plain", "Rotation reset.");
+}
+
+void saveWiFiSettings() {
+  const String newSSID = server.arg("ssid");
+  const String newPass = server.arg("pass");
+  if (!validPortalValue(newSSID, 32) || newPass.length() > 63 ||
+      newPass.indexOf('\n') >= 0 || newPass.indexOf('\r') >= 0) {
+    server.send(400, "text/plain", "Invalid Wi-Fi settings.");
+    return;
+  }
+  if (!preferences.begin("tally-store", false)) {
+    server.send(500, "text/plain", "Unable to save Wi-Fi settings.");
+    return;
+  }
+  preferences.putString("ssid", newSSID);
+  preferences.putString("pass", newPass);
+  preferences.end();
+  wifi_ssid = newSSID;
+  wifi_password = newPass;
+  configurationApplyPending = true;
+  configurationApplyAtMs = millis() + 300;
+  Serial.printf("[wifi] saved ssid=%s (reconnect pending)\n", wifi_ssid.c_str());
+  server.send(200, "text/plain", "Wi-Fi settings saved. Reconnecting...");
+}
+
+void saveServerSettings() {
+  const String newServer = server.arg("server");
+  if (!validPortalValue(newServer, 253)) {
+    server.send(400, "text/plain", "Invalid Tally server setting.");
+    return;
+  }
+  if (!preferences.begin("tally-store", false)) {
+    server.send(500, "text/plain", "Unable to save Tally server setting.");
+    return;
+  }
+  preferences.putString("server_ip", newServer);
+  preferences.end();
+  ta_server_ip = newServer;
+  socketConnectCycleFailed = false;
+  socketStatusDeadlineMs = 0;
+  if (!everFullyOk) linkDropSinceMs = 0;
+  configureWebSocket();
+  server.send(200, "text/plain", "Tally server setting saved.");
+}
+
+void finishConfiguration() {
+  systemMode = MODE_OPERATIONAL;
+  menuLastActivityMs = millis();
+  const bool stationConnected = WiFi.status() == WL_CONNECTED;
+  JsonDocument result;
+  result["stationConnected"] = stationConnected;
+  if (stationConnected) result["stationIp"] = WiFi.localIP().toString();
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+  // Only suppress SoftAP while station looks OK; fault/setup statuses will
+  // clear this via statusRequiresSoftAp() and bring the portal back.
+  Serial.printf("[hotspot] finish-config stationConnected=%d\n", stationConnected ? 1 : 0);
+  setHotspotUserDenied(stationConnected, "finish-config");
+  apManualHold = false;
+  stopHotspotHardware();
+}
+
+void resetAllSettings() {
+  if (!preferences.begin("tally-store", false)) {
+    server.send(500, "text/plain", "Unable to clear saved settings.");
+    return;
+  }
+  preferences.clear();
+  preferences.end();
+  wifi_ssid = "";
+  wifi_password = "";
+  ta_server_ip = "";
+  deviceId = "";
+  listenerClientId = "";
+  listenerClientSent = false;
+  pendingServerDeviceId = "";
+  pendingServerDeviceIsReassign = false;
+  targetCameraNum = pendingCameraNum = 1;
+  textBrightnessPercent = backgroundBrightnessPercent = 5;
+  cameraRotation = DEFAULT_CAMERA_ROTATION;
+  screensSwapped = false;
+  factoryResetPending = true;
+  factoryResetAtMs = millis() + FACTORY_RESET_RESTART_DELAY_MS;
+  server.send(200, "text/plain", "Settings cleared. Restarting...");
+}
+
+void handleWiFiScan() {
+  WiFi.mode(captivePortalActive ? WIFI_AP_STA : WIFI_STA);
+  const int count = WiFi.scanNetworks(false, true);
+  JsonDocument result;
+  JsonArray networks = result["networks"].to<JsonArray>();
+  for (int i = 0; i < count && i < 20; ++i) {
+    const String ssid = WiFi.SSID(i);
+    if (ssid.length() > 0 && ssid.length() <= 32) networks.add(ssid);
+  }
+  WiFi.scanDelete();
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+void handleDisplayState() {
+  JsonDocument result;
+  result["camera"] = targetCameraNum;
+  result["ssid"] = wifi_ssid;
+  result["server"] = ta_server_ip;
+  result["textBrightness"] = textBrightnessPercent;
+  result["backgroundBrightness"] = backgroundBrightnessPercent;
+  result["rotation"] = cameraRotation;
+  result["screenSwap"] = screensSwapped;
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+void startCaptivePortal() {
+  if (captivePortalActive) {
+    return;
+  }
+  portalLastStartAttemptMs = millis();
+  Serial.printf("[hotspot] SoftAP start ssid=%s hostname=%s\n",
+                ap_ssid.c_str(), device_hostname.c_str());
+  Serial.flush();
+  WiFi.mode(WIFI_AP_STA);
+  if (device_hostname.length() > 0) {
+    WiFi.setHostname(device_hostname.c_str());
+  }
+#ifdef C3_MINI_WIFI_COMPAT
+  WiFi.setSleep(WIFI_PS_NONE);
+#endif
+  // softAPConfig must run before softAP().
+  if (!WiFi.softAPConfig(AP_IP, AP_GW, AP_MASK)) {
+    Serial.println("[hotspot] softAPConfig FAILED (continuing)");
+  }
+  if (!WiFi.softAP(ap_ssid.c_str(), AP_PASSWORD)) {
+    Serial.println("[hotspot] SoftAP start FAILED");
+    Serial.flush();
+    return;
+  }
+#ifdef C3_MINI_WIFI_COMPAT
+  // setTxPower requires AP or STA already started.
+  configureC3MiniPortalWiFi();
+#endif
+  const IPAddress activeApIP = WiFi.softAPIP();
+  dnsServer.setErrorReplyCode(DNSReplyCode::NoError);
+  dnsServer.setTTL(0);
+  if (!dnsServer.start(53, "*", activeApIP)) {
+    Serial.println("[hotspot] DNS start FAILED (SoftAP still up)");
+  }
+  startConfigWebServer();
+  captivePortalActive = true;
+  Serial.printf("[hotspot] SoftAP OK ip=%s (expect %s)\n",
+                activeApIP.toString().c_str(), AP_IP.toString().c_str());
+  Serial.flush();
+}
+
+void startConfigWebServer() {
+  if (!portalRoutesRegistered) {
+    server.on("/", HTTP_GET, handlePortalPage);
+    server.on("/index.html", HTTP_GET, handlePortalPage);
+    // Captive-portal OS probes (Android / iOS / Windows / Kindle). Serve the
+    // setup HTML with 200 so mini-browsers show the page (302 alone is flaky).
+    server.on("/generate_204", HTTP_ANY, handlePortalPage);
+    server.on("/gen_204", HTTP_ANY, handlePortalPage);
+    server.on("/hotspot-detect.html", HTTP_ANY, handlePortalPage);
+    server.on("/library/test/success.html", HTTP_ANY, handlePortalPage);
+    server.on("/connecttest.txt", HTTP_ANY, handlePortalPage);
+    server.on("/ncsi.txt", HTTP_ANY, handlePortalPage);
+    server.on("/fwlink/", HTTP_ANY, handlePortalPage);
+    server.on("/canonical.html", HTTP_ANY, handlePortalPage);
+    server.on("/success.txt", HTTP_ANY, handlePortalPage);
+    server.on("/scan", HTTP_GET, handleWiFiScan);
+    server.on("/display-state", HTTP_GET, handleDisplayState);
+    server.on("/preview-display", HTTP_POST, previewDisplaySettings);
+    server.on("/save-display", HTTP_POST, saveDisplaySettings);
+    server.on("/reset-rotation", HTTP_POST, resetRotationSettings);
+    server.on("/save-wifi", HTTP_POST, saveWiFiSettings);
+    server.on("/save-server", HTTP_POST, saveServerSettings);
+    server.on("/finish-configuration", HTTP_POST, finishConfiguration);
+    server.on("/reset-all-settings", HTTP_POST, resetAllSettings);
+    server.onNotFound([]() {
+      if (captivePortalActive) {
+        // Any other probe host/path (DNS-hijacked) gets the portal page.
+        handlePortalPage();
+      } else {
+        server.send(404, "text/plain", "Not found.");
+      }
+    });
+    portalRoutesRegistered = true;
+  }
+  if (!configWebServerActive) {
+    server.begin();
+    configWebServerActive = true;
+  }
+}
+
+void maintainCaptivePortal() {
+  if (captivePortalActive) {
+    dnsServer.processNextRequest();
+  }
+  if (configWebServerActive) {
+    server.handleClient();
+  }
+}
+
+void applySavedNetworkConfiguration() {
+  if (!configurationApplyPending || millis() < configurationApplyAtMs) return;
+  configurationApplyPending = false;
+  stopWebSocketClient();
+  configureWebSocket();
+  wifiPhase = WIFI_PHASE_OFF;
+  wifiLastRetryMs = millis();
+  wifiConnectCycleFailed = false;
+  socketConnectCycleFailed = false;
+  socketStatusDeadlineMs = 0;
+  linkDropSinceMs = 0;
+  everFullyOk = false;
+  startWiFiConnect();
+}
+
+void applyFactoryReset() {
+  if (!factoryResetPending || millis() < factoryResetAtMs) return;
+  factoryResetPending = false;
+  stopWebSocketClient();
+  dnsServer.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.disconnect(true, true);
+  ESP.restart();
+}
+
+void handleButtons() {
+  static bool lastUpState = HIGH;
+  static bool lastSetState = HIGH;
+  static bool lastDownState = HIGH;
+  static bool upActionHandled = false;
+  static bool setActionHandled = false;
+  static bool downActionHandled = false;
+  bool readingUp = digitalRead(PIN_BUTTON_UP);
+  bool readingSet = digitalRead(PIN_BUTTON_SET);
+  bool readingDown = digitalRead(PIN_BUTTON_DOWN);
+  unsigned long currentTime = millis();
+  static unsigned long lastDebounceTimeUp = 0;
+  static unsigned long lastDebounceTimeSet = 0;
+  static unsigned long lastDebounceTimeDown = 0;
+  const unsigned long DEBOUNCE_DELAY = 50;
+  if (systemMode != MODE_OPERATIONAL &&
+      currentTime - menuLastActivityMs >= MENU_TIMEOUT_MS) {
+    if (systemMode == MODE_EDIT_VALUE) {
+      if (activeMenuItem == MENU_TEXT_BRIGHT) {
+        textBrightnessPercent = menuRevertTextBrightness;
+      } else if (activeMenuItem == MENU_BG_BRIGHT) {
+        backgroundBrightnessPercent = menuRevertBgBrightness;
+      }
+      applyDisplaySettings();
+    }
+    pendingCameraNum = targetCameraNum;
+    pendingTextBrightness = textBrightnessPercent;
+    pendingBgBrightness = backgroundBrightnessPercent;
+    systemMode = MODE_OPERATIONAL;
+  }
+  if (readingUp == HIGH) upActionHandled = false;
+  if (readingDown == HIGH) downActionHandled = false;
+  if (readingSet != lastSetState) {
+    lastDebounceTimeSet = currentTime;
+  }
+  if ((currentTime - lastDebounceTimeSet) > DEBOUNCE_DELAY) {
+    static unsigned long setPressStartMs = 0;
+    if (readingSet == HIGH) {
+      setActionHandled = false;
+      setPressStartMs = 0;
+    } else {
+      if (setPressStartMs == 0) setPressStartMs = currentTime;
+      if (!setActionHandled) {
+        if (systemMode == MODE_OPERATIONAL) {
+          // Hold SET 2s to open menu; short press does nothing here.
+          if (currentTime - setPressStartMs >= MENU_ENTER_HOLD_MS) {
+            systemMode = MODE_MENU;
+            activeMenuItem = MENU_CAM_NUM;
+            pendingCameraNum = targetCameraNum;
+            pendingTextBrightness = textBrightnessPercent;
+            pendingBgBrightness = backgroundBrightnessPercent;
+            menuLastActivityMs = currentTime;
+            setActionHandled = true;
+          }
+        } else if (systemMode == MODE_MENU) {
+          if (activeMenuItem == MENU_CAM_NUM) {
+            pendingCameraNum = targetCameraNum;
+            systemMode = MODE_EDIT_VALUE;
+          } else if (activeMenuItem == MENU_TEXT_BRIGHT) {
+            menuRevertTextBrightness = textBrightnessPercent;
+            pendingTextBrightness = textBrightnessPercent;
+            systemMode = MODE_EDIT_VALUE;
+          } else if (activeMenuItem == MENU_BG_BRIGHT) {
+            menuRevertBgBrightness = backgroundBrightnessPercent;
+            pendingBgBrightness = backgroundBrightnessPercent;
+            systemMode = MODE_EDIT_VALUE;
+          } else if (activeMenuItem == MENU_SWAP) {
+            screensSwapped = !screensSwapped;
+            persistDisplaySettings();
+            applyDisplaySettings();
+          } else if (activeMenuItem == MENU_HOTSPOT) {
+            if (captivePortalActive) {
+              stopHotspot();
+            } else {
+              enableHotspotFromMenu();
+            }
+          }
+          menuLastActivityMs = currentTime;
+          setActionHandled = true;
+        } else {
+          saveSettings();
+          systemMode = MODE_OPERATIONAL;
+          menuLastActivityMs = currentTime;
+          setActionHandled = true;
+        }
+      }
+    }
+  }
+  if (systemMode == MODE_MENU || systemMode == MODE_EDIT_VALUE) {
+    if (readingUp != lastUpState) {
+      lastDebounceTimeUp = currentTime;
+    }
+    if ((currentTime - lastDebounceTimeUp) > DEBOUNCE_DELAY) {
+      if (readingUp == HIGH) {
+        upActionHandled = false;
+      } else if (!upActionHandled) {
+        if (systemMode == MODE_EDIT_VALUE) {
+          changeMenuValue(-1);
+        } else {
+          activeMenuItem = (activeMenuItem - 1 + MENU_COUNT) % MENU_COUNT;
+        }
+        menuLastActivityMs = currentTime;
+        upActionHandled = true;
+      }
+    }
+    if (readingDown != lastDownState) {
+      lastDebounceTimeDown = currentTime;
+    }
+    if ((currentTime - lastDebounceTimeDown) > DEBOUNCE_DELAY) {
+      if (readingDown == HIGH) {
+        downActionHandled = false;
+      } else if (!downActionHandled) {
+        if (systemMode == MODE_EDIT_VALUE) {
+          changeMenuValue(1);
+        } else {
+          activeMenuItem = (activeMenuItem + 1) % MENU_COUNT;
+        }
+        menuLastActivityMs = currentTime;
+        downActionHandled = true;
+      }
+    }
+  }
+  lastUpState = readingUp;
+  lastSetState = readingSet;
+  lastDownState = readingDown;
+}
+
+void changeMenuValue(int dir) {
+  if (activeMenuItem == MENU_CAM_NUM) {
+    pendingCameraNum = constrain(pendingCameraNum + dir, 1, 9);
+  } else if (activeMenuItem == MENU_TEXT_BRIGHT) {
+    pendingTextBrightness = constrain(pendingTextBrightness + dir * MENU_BRIGHTNESS_STEP,
+                                       MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
+    textBrightnessPercent = pendingTextBrightness;
+    applyDisplaySettings();
+  } else if (activeMenuItem == MENU_BG_BRIGHT) {
+    pendingBgBrightness = constrain(pendingBgBrightness + dir * MENU_BRIGHTNESS_STEP,
+                                    MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
+    backgroundBrightnessPercent = pendingBgBrightness;
+    applyDisplaySettings();
+  }
+}
+
+void saveSettings() {
+  switch (activeMenuItem) {
+    case MENU_CAM_NUM:
+      applyLocalCameraSelection(pendingCameraNum, "physical menu");
+      break;
+    case MENU_TEXT_BRIGHT:
+      textBrightnessPercent = pendingTextBrightness;
+      persistDisplaySettings();
+      applyDisplaySettings();
+      break;
+    case MENU_BG_BRIGHT:
+      backgroundBrightnessPercent = pendingBgBrightness;
+      persistDisplaySettings();
+      applyDisplaySettings();
+      break;
+    default:
+      break;
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.println();
+  Serial.println("[boot] Tallighty setup start");
+  initDisplay();
+  showBootSplash();
+  pinMode(PIN_BUTTON_UP, INPUT_PULLUP);
+  pinMode(PIN_BUTTON_SET, INPUT_PULLUP);
+  pinMode(PIN_BUTTON_DOWN, INPUT_PULLUP);
+  initNetworkSubsystem();
+  Serial.println("[boot] setup done");
+  Serial.flush();
+}
+
+void loop() {
+  handleButtons();
+  maintainCaptivePortal();
+  applySavedNetworkConfiguration();
+  applyFactoryReset();
+  maintainNetworkConnections();
+  clearDisplays();
+  renderSystem();
+  showDisplays();
+  delay(30);
+}
