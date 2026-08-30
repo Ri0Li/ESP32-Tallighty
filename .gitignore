@@ -5,7 +5,7 @@ build/
 *.map
 
 *.bak
-*.kicad_pcb-bak          
+*.kicad_pcb-bak
 *.sch-bak
 *-bak/
 _autosave-*
@@ -44,5 +44,8 @@ secrets.yaml
 
 .pio
 .pio-*
-src/main.ino.cpp
 .vscode
+.clangd
+.cache
+.cursor
+**/src/main.ino.cpp
