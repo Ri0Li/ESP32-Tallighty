@@ -3,8 +3,6 @@
 # ESP32 Tallighty
 ESP32 Tallighty is a wireless tally light for live production. It connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) and shows program/preview status and camera number on two back-to-back 8×8 LED displays.
 
-<!-- ![App Screenshot](assets/images/Screenshot_1.png) -->
-
 ## Features
 - Connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) over Socket.IO
 - Dual 8×8 LED displays (program red, preview green, camera number)
@@ -64,9 +62,6 @@ To build this project, you will need the following components:
 | Swap camera / talent screens | Select the swap icon in the menu, press **SET** to toggle |
 | Toggle setup hotspot | Select **Hotspot** in the menu, press **SET** |
 
-## Roadmap
-- Banner artwork for `assets/images/banner.svg`
-
 ## FAQ
 - #### Did you use AI?
 Yes. I used Cursor to write the code and this README.
@@ -77,7 +72,8 @@ If you have any feedback, please reach out to me at **Work@rioli.net**
 ## Related
 - [Tally Arbiter Github](https://github.com/josephdadams/TallyArbiter)
 - [Tally Arbiter overview (YouTube)](https://www.youtube.com/watch?v=F_Y8Rflo8cY)
-- [GurgleApps LED Matrix Tool](https://gurgleapps.com/tools/matrix)
+
 
 ## Acknowledgements
- - [Readme.so Github](https://github.com/octokatherine/readme.so)
+- [Readme.so Github](https://github.com/octokatherine/readme.so)
+- [GurgleApps LED Matrix Tool](https://gurgleapps.com/tools/matrix)
