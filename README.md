@@ -69,21 +69,15 @@ To build this project, you will need the following components:
 
 ## FAQ
 - #### Did you use AI?
-Yes, I used Cursor to fix my grammar and layout of this README.md file.
-
-- #### Which Tally Arbiter version is supported?
-The firmware speaks Tally Arbiter’s Socket.IO API (default port `4455`). Use a current Tally Arbiter release and point the device at the server’s LAN IP.
-
+Yes. I used Cursor to write the code and this README.
 
 ## Feedback
 If you have any feedback, please reach out to me at **Work@rioli.net**
 
 ## Related
-- [Tally Arbiter](https://github.com/josephdadams/TallyArbiter)
+- [Tally Arbiter Github](https://github.com/josephdadams/TallyArbiter)
 - [Tally Arbiter overview (YouTube)](https://www.youtube.com/watch?v=F_Y8Rflo8cY)
 - [GurgleApps LED Matrix Tool](https://gurgleapps.com/tools/matrix)
 
 ## Acknowledgements
  - [Readme.so Github](https://github.com/octokatherine/readme.so)
- - [Tally Arbiter](https://github.com/josephdadams/TallyArbiter)
- - [Adafruit NeoMatrix](https://github.com/adafruit/Adafruit_NeoMatrix)
