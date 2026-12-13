@@ -110,6 +110,8 @@ bool advancedCamera = false;
 bool talentFillAssist = false;
 // Portal brightness test: red/green tally-style feedback (sliders still apply live).
 bool portalBrightnessTestActive = false;
+// Portal fill-light preview while setup SoftAP is up (not the same as fill-light mode).
+bool portalFillPreviewActive = false;
 unsigned long opSwapFeedbackUntilMs = 0;
 unsigned long opHotspotFeedbackUntilMs = 0;
 bool webSocketConfigured = false;
@@ -240,7 +242,7 @@ const uint8_t WIFI_ICON[8] = {
 const uint8_t SWAP_ICON[8] = {
   0x38, 0x44, 0x44, 0x44, 0x5f, 0x4e, 0x04, 0x00
 };
-void handlePortalPage() {
+void serveLittleFsHtml(const char* littleFsPath) {
   server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   server.sendHeader("Pragma", "no-cache");
   if (!littleFsMounted) {
@@ -251,19 +253,18 @@ void handlePortalPage() {
         "</body></html>"));
     return;
   }
-  File file = LittleFS.open("/index.html", "r");
+  File file = LittleFS.open(littleFsPath, "r");
   if (!file) {
-    Serial.println("[portal] /index.html missing — run uploadfs");
+    Serial.printf("[portal] %s missing — run uploadfs\n", littleFsPath);
     server.send(404, "text/html; charset=utf-8",
       F("<!doctype html><html><body><h1>Setup page missing</h1>"
-        "<p>Upload LittleFS with data/index.html "
-        "(pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs).</p>"
+        "<p>Upload LittleFS (pio run -t uploadfs).</p>"
         "</body></html>"));
     return;
   }
   const size_t fileSize = file.size();
-  Serial.printf("[portal] serve %s size=%u heap=%u\n",
-                server.uri().c_str(), static_cast<unsigned>(fileSize),
+  Serial.printf("[portal] serve uri=%s file=%s size=%u heap=%u\n",
+                server.uri().c_str(), littleFsPath, static_cast<unsigned>(fileSize),
                 ESP.getFreeHeap());
   // Chunked stream with yield — SoftAP + large HTML is more reliable than a
   // single NetworkClient::write(Stream) pass under memory pressure.
@@ -295,6 +296,14 @@ void handlePortalPage() {
                   static_cast<unsigned>(sent), static_cast<unsigned>(fileSize));
   }
 }
+
+void handlePortalPage() {
+  serveLittleFsHtml(fillLightActive ? "/fill.html" : "/index.html");
+}
+
+void handleTallyPortalPage() { serveLittleFsHtml("/index.html"); }
+
+void handleFillPortalPage() { serveLittleFsHtml("/fill.html"); }
 
 // Tally / portal UI 0–100% → ~0–60% NeoPixel headroom (text over background).
 uint8_t effectiveBrightnessPercent(int logicalPercent) {
@@ -453,7 +462,8 @@ unsigned fillFxSpeedTimeNumerator(uint8_t speedPct) {
   if (spd <= 50) {
     return 400u - (static_cast<unsigned>(spd) * 300u + 25u) / 50u;
   }
-  return 100u - (static_cast<unsigned>(spd - 50) * 75u + 25u) / 50u;
+  // Bias 51–100 faster: at 100, num≈8 (~3× faster peak than the old floor of 25).
+  return 100u - (static_cast<unsigned>(spd - 50) * 92u + 25u) / 50u;
 }
 
 unsigned long fillFxEffectNow(unsigned long now) {
@@ -719,6 +729,7 @@ void renderFillLight() {
 
 void stopWebSocketClient();
 void stopHotspotHardware();
+void startCaptivePortal();
 void configureWebSocket();
 void startConfigWebServer();
 void startWiFiConnect();
@@ -730,22 +741,28 @@ void enterFillLightMode() {
   fillLightActive = true;
   stopWebSocketClient();
   apManualHold = false;
-  stopHotspotHardware();
-  dnsServer.stop();
-  WiFi.softAPdisconnect(true);
-  WiFi.disconnect(true, true);
-  WiFi.mode(WIFI_OFF);
-  wifiPhase = WIFI_PHASE_OFF;
+  portalBrightnessTestActive = false;
+  portalFillPreviewActive = false;
   socketConnected = false;
   isProgram = false;
   isPreview = false;
-  Serial.println("[fill] enter (radio off)");
+  WiFi.disconnect(true, false);
+  wifiPhase = WIFI_PHASE_OFF;
+  setHotspotUserDenied(false, "fill mode AP");
+  startConfigWebServer();
+  if (captivePortalActive) {
+    stopHotspotHardware();
+  }
+  startCaptivePortal();
+  Serial.println("[fill] enter (SoftAP on, fill portal)");
 }
 
 void exitFillLightMode() {
   if (!fillLightActive) return;
   persistFillLightSettings();
   fillLightActive = false;
+  portalFillPreviewActive = false;
+  stopHotspotHardware();
   applyDisplaySettings();
   WiFi.mode(WIFI_STA);
   wifiPhase = WIFI_PHASE_OFF;
@@ -882,6 +899,10 @@ void renderSystem() {
     return;
   }
   if (fillLightActive) {
+    renderFillLight();
+    return;
+  }
+  if (portalFillPreviewActive && captivePortalActive) {
     renderFillLight();
     return;
   }
@@ -1145,6 +1166,7 @@ bool statusRequiresSoftAp() {
 }
 
 bool softApDesired() {
+  if (fillLightActive) return true;
   // Setup / fault statuses always need the portal. Clear sticky denial from
   // finish-config or button-off so the device cannot be stranded with red UI
   // and SoftAP permanently off.
@@ -1954,6 +1976,41 @@ bool loadFaceBrightnessFromForm(int& camText, int& camBg, int& talText, int& tal
   return true;
 }
 
+bool loadFillArgumentsFromForm() {
+  if (!server.hasArg("fill_brightness")) return true;
+  int bri = fillBrightnessPct;
+  int facesArg = fillFaceMask;
+  int modeArg = fillMode;
+  int colArg = fillColourIndex;
+  int fxArg = fillFxIndex;
+  int spdArg = fillFxSpeedPct;
+  if (!boundedIntegerArg("fill_brightness", 0, 100, bri) ||
+      !boundedIntegerArg("fill_faces", 0, 3, facesArg) ||
+      !boundedIntegerArg("fill_mode", 0, 1, modeArg) ||
+      !boundedIntegerArg("fill_colour", 0, static_cast<int>(FILL_COLOUR_COUNT) - 1,
+                         colArg) ||
+      !boundedIntegerArg("fill_fx", 0, static_cast<int>(FILL_FX_COUNT) - 1, fxArg) ||
+      !boundedIntegerArg("fill_fx_speed", 0, 100, spdArg)) {
+    return false;
+  }
+  fillBrightnessPct = bri;
+  fillFaceMask = static_cast<uint8_t>(facesArg);
+  fillMode = modeArg == static_cast<int>(FILL_MODE_FX) ? FILL_MODE_FX : FILL_MODE_COLOUR;
+  fillColourIndex = static_cast<uint8_t>(colArg);
+  fillFxIndex = static_cast<uint8_t>(fxArg);
+  fillFxSpeedPct = static_cast<uint8_t>(spdArg);
+  return true;
+}
+
+bool loadTalentFillFromForm(bool& newTalentFillAssist) {
+  int talFillArg = talentFillAssist ? 1 : 0;
+  if (server.hasArg("talent_fill")) {
+    if (!boundedIntegerArg("talent_fill", 0, 1, talFillArg)) return false;
+  }
+  newTalentFillAssist = talFillArg != 0;
+  return true;
+}
+
 bool loadDisplayArguments(int& camera, int& camText, int& camBg, int& talText, int& talBg,
                           int& newCameraRotation, bool& newScreensSwapped,
                           bool& newHideCameraNumber, bool& newAdvancedCamera) {
@@ -2019,6 +2076,7 @@ void previewDisplaySettings() {
     brightnessPreview = previewArg != 0;
   }
   portalBrightnessTestActive = brightnessPreview;
+  portalFillPreviewActive = false;
   applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
                         newHideCameraNumber, newAdvancedCamera);
   const int previousCamera = targetCameraNum;
@@ -2057,6 +2115,63 @@ void saveDisplaySettings() {
   persistDisplaySettings();
   syncCommittedBrightness();
   server.send(200, "text/plain", "Display settings saved.");
+}
+
+void handleFillState() {
+  JsonDocument result;
+  result["fillBrightness"] = fillBrightnessPct;
+  result["fillFaces"] = fillFaceMask;
+  result["fillMode"] = fillMode;
+  result["fillColour"] = fillColourIndex;
+  result["fillFx"] = fillFxIndex;
+  result["fillFxSpeed"] = fillFxSpeedPct;
+  result["talentFillAssist"] = talentFillAssist;
+  result["fillActive"] = fillLightActive;
+  result["version"] = FIRMWARE_VERSION;
+  result["apSuffix"] = ap_id_suffix;
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+void previewFillSettings() {
+  if (!loadFillArgumentsFromForm()) {
+    server.send(400, "text/plain", "Invalid fill settings.");
+    return;
+  }
+  bool newTalentFillAssist = talentFillAssist;
+  if (!loadTalentFillFromForm(newTalentFillAssist)) {
+    server.send(400, "text/plain", "Invalid fill settings.");
+    return;
+  }
+  talentFillAssist = newTalentFillAssist;
+  applyFillMatrixBrightness();
+  applyDisplaySettings();
+  if (!fillLightActive) {
+    portalFillPreviewActive = true;
+  }
+  server.send(200, "text/plain", "Fill preview updated.");
+}
+
+void saveFillSettings() {
+  if (!loadFillArgumentsFromForm()) {
+    server.send(400, "text/plain", "Invalid fill settings.");
+    return;
+  }
+  bool newTalentFillAssist = talentFillAssist;
+  if (!loadTalentFillFromForm(newTalentFillAssist)) {
+    server.send(400, "text/plain", "Invalid fill settings.");
+    return;
+  }
+  talentFillAssist = newTalentFillAssist;
+  persistFillLightSettings();
+  persistDisplaySettings();
+  applyFillMatrixBrightness();
+  applyDisplaySettings();
+  if (!fillLightActive) {
+    portalFillPreviewActive = true;
+  }
+  server.send(200, "text/plain", "Fill settings saved.");
 }
 
 void resetRotationSettings() {
@@ -2318,6 +2433,14 @@ void handleConfigExport() {
   display["screenSwap"] = screensSwapped;
   display["hideCameraNumber"] = hideCameraNumber;
   display["advancedCamera"] = advancedCamera;
+  display["talentFillAssist"] = talentFillAssist;
+  JsonObject fill = doc["fill"].to<JsonObject>();
+  fill["brightness"] = fillBrightnessPct;
+  fill["faces"] = fillFaceMask;
+  fill["mode"] = fillMode;
+  fill["colour"] = fillColourIndex;
+  fill["fx"] = fillFxIndex;
+  fill["fxSpeed"] = fillFxSpeedPct;
 
   String payload;
   serializeJsonPretty(doc, payload);
@@ -2355,6 +2478,13 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   bool newSwap = screensSwapped;
   bool newHide = hideCameraNumber;
   bool newAdv = advancedCamera;
+  bool newTalFill = talentFillAssist;
+  int newFillBri = fillBrightnessPct;
+  uint8_t newFillFaces = fillFaceMask;
+  uint8_t newFillMode = fillMode;
+  uint8_t newFillCol = fillColourIndex;
+  uint8_t newFillFx = fillFxIndex;
+  uint8_t newFillFxSpeed = fillFxSpeedPct;
 
   if (doc["wifi"].is<JsonObject>()) {
     JsonObject wifi = doc["wifi"].as<JsonObject>();
@@ -2402,6 +2532,9 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     JsonObject display = doc["display"].as<JsonObject>();
     if (!display["advancedCamera"].isNull()) newAdv = display["advancedCamera"].as<bool>();
     if (!display["hideCameraNumber"].isNull()) newHide = display["hideCameraNumber"].as<bool>();
+    if (!display["talentFillAssist"].isNull()) {
+      newTalFill = display["talentFillAssist"].as<bool>();
+    }
     if (!display["screenSwap"].isNull()) newSwap = display["screenSwap"].as<bool>();
     if (!display["rotation"].isNull()) {
       newRotation = constrain(display["rotation"].as<int>(), 0, 3);
@@ -2427,7 +2560,27 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     }
   }
 
-  // Portal import: Wi‑Fi, hotspot, server, display only — not fill-light or talent-fill.
+  if (doc["fill"].is<JsonObject>()) {
+    JsonObject fill = doc["fill"].as<JsonObject>();
+    if (!fill["brightness"].isNull()) {
+      newFillBri = constrain(fill["brightness"].as<int>(), 0, 100);
+    }
+    if (!fill["faces"].isNull()) {
+      newFillFaces = constrain(fill["faces"].as<int>(), 0, 3);
+    }
+    if (!fill["mode"].isNull()) {
+      newFillMode = fill["mode"].as<int>() == FILL_MODE_FX ? FILL_MODE_FX : FILL_MODE_COLOUR;
+    }
+    if (!fill["colour"].isNull()) {
+      newFillCol = static_cast<uint8_t>(fill["colour"].as<int>() % FILL_COLOUR_COUNT);
+    }
+    if (!fill["fx"].isNull()) {
+      newFillFx = static_cast<uint8_t>(fill["fx"].as<int>() % FILL_FX_COUNT);
+    }
+    if (!fill["fxSpeed"].isNull()) {
+      newFillFxSpeed = constrain(fill["fxSpeed"].as<int>(), 0, 100);
+    }
+  }
 
   if (!preferences.begin("tally-store", false)) {
     error = "Unable to save config.";
@@ -2445,14 +2598,22 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   ta_server_ip = newServer;
   advancedCamera = newAdv;
   hideCameraNumber = newHide;
+  talentFillAssist = newTalFill;
   screensSwapped = newSwap;
   cameraRotation = newRotation;
   camTextBrightnessPercent = newCamText;
   camBgBrightnessPercent = newCamBg;
   talTextBrightnessPercent = newTalText;
   talBgBrightnessPercent = newTalBg;
+  fillBrightnessPct = newFillBri;
+  fillFaceMask = newFillFaces;
+  fillMode = newFillMode;
+  fillColourIndex = newFillCol;
+  fillFxIndex = newFillFx;
+  fillFxSpeedPct = newFillFxSpeed;
   syncCommittedBrightness();
   persistDisplaySettings();
+  persistFillLightSettings();
   applyDisplaySettings();
   applyLocalCameraSelection(newCamera, "config import");
   configureWebSocket();
@@ -2634,8 +2795,8 @@ void startCaptivePortal() {
   Serial.printf("[hotspot] SoftAP start ssid=%s hostname=%s\n",
                 ap_ssid.c_str(), device_hostname.c_str());
   Serial.flush();
-  WiFi.mode(WIFI_AP_STA);
-  if (device_hostname.length() > 0) {
+  WiFi.mode(fillLightActive ? WIFI_AP : WIFI_AP_STA);
+  if (!fillLightActive && device_hostname.length() > 0) {
     WiFi.setHostname(device_hostname.c_str());
   }
 #ifdef C3_MINI_WIFI_COMPAT
@@ -2670,7 +2831,10 @@ void startCaptivePortal() {
 void startConfigWebServer() {
   if (!portalRoutesRegistered) {
     server.on("/", HTTP_GET, handlePortalPage);
-    server.on("/index.html", HTTP_GET, handlePortalPage);
+    server.on("/index.html", HTTP_GET, handleTallyPortalPage);
+    server.on("/tally", HTTP_GET, handleTallyPortalPage);
+    server.on("/fill", HTTP_GET, handleFillPortalPage);
+    server.on("/fill.html", HTTP_GET, handleFillPortalPage);
     // Captive-portal OS probes (Android / iOS / Windows / Kindle). Serve the
     // setup HTML with 200 so mini-browsers show the page (302 alone is flaky).
     server.on("/generate_204", HTTP_ANY, handlePortalPage);
@@ -2684,9 +2848,12 @@ void startConfigWebServer() {
     server.on("/success.txt", HTTP_ANY, handlePortalPage);
     server.on("/scan", HTTP_GET, handleWiFiScan);
     server.on("/display-state", HTTP_GET, handleDisplayState);
+    server.on("/fill-state", HTTP_GET, handleFillState);
     server.on("/devices", HTTP_GET, handleDevicesList);
     server.on("/preview-display", HTTP_POST, previewDisplaySettings);
     server.on("/save-display", HTTP_POST, saveDisplaySettings);
+    server.on("/preview-fill", HTTP_POST, previewFillSettings);
+    server.on("/save-fill", HTTP_POST, saveFillSettings);
     server.on("/reset-rotation", HTTP_POST, resetRotationSettings);
     server.on("/save-wifi", HTTP_POST, saveWiFiSettings);
     server.on("/save-hotspot", HTTP_POST, saveHotspotSettings);
@@ -2715,7 +2882,6 @@ void startConfigWebServer() {
 }
 
 void maintainCaptivePortal() {
-  if (fillLightActive) return;
   if (captivePortalActive) {
     dnsServer.processNextRequest();
   }
@@ -3033,8 +3199,12 @@ void setup() {
 
 void loop() {
   handleButtons();
-  if (!fillLightActive) {
-    maintainCaptivePortal();
+  maintainCaptivePortal();
+  if (fillLightActive) {
+    if (!captivePortalActive && millis() - portalLastStartAttemptMs >= PORTAL_START_RETRY_MS) {
+      syncSoftApPolicy();
+    }
+  } else {
     applySavedNetworkConfiguration();
     maintainNetworkConnections();
   }

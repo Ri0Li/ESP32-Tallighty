@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fill light</title>
+<style>
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f2f7;
+  --glass: rgba(255,255,255,.86);
+  --text: #1c1c1e;
+  --muted: rgba(60,60,67,.55);
+  --field: rgba(118,118,128,.12);
+  --btn: rgba(118,118,128,.16);
+  --tile: rgba(118,118,128,.16);
+  --switch-bg: rgba(118,118,128,.12);
+  --pill-track: rgba(120,120,128,.28);
+  --help: rgba(60,60,67,.72);
+  --block-on: rgba(10,132,255,.16);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --bg: #f2f2f7;
+    --glass: rgba(255,255,255,.86);
+    --text: #1c1c1e;
+    --muted: rgba(60,60,67,.55);
+    --field: rgba(118,118,128,.12);
+    --btn: rgba(118,118,128,.16);
+    --tile: rgba(118,118,128,.16);
+    --switch-bg: rgba(118,118,128,.12);
+    --pill-track: rgba(120,120,128,.28);
+    --help: rgba(60,60,67,.72);
+    --block-on: rgba(10,132,255,.16);
+  }
+}
+* { box-sizing: border-box; }
+html, body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+body {
+  margin: 0; min-height: 100dvh; color: var(--text);
+  font: var(--fs)/1.25 var(--font);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none;
+}
+input, select, textarea, .btn-label, [contenteditable] {
+  -webkit-user-select: text; user-select: text;
+}
+body::before { display: none; }
+.shell {
+  position: relative; z-index: 1;
+  width: var(--w); margin: 0 auto;
+  padding: calc(var(--u) * 3 + var(--safe-t)) calc(var(--u) * 3) calc(var(--u) * 4 + var(--safe-b));
+}
+
+.app-title {
+  margin: 0 0 calc(var(--u) * 2); padding: 0 calc(var(--u) * .4);
+  font-size: calc(var(--u) * 5.4); font-weight: 400; letter-spacing: .02em;
+  line-height: 1.15; color: var(--text);
+}
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2); margin-bottom: calc(var(--u) * 3); }
+.brand-logo { display: block; height: calc(var(--u) * 5.5); width: auto; max-width: calc(var(--u) * 42); object-fit: contain; object-position: left center; }
+.top-actions { display: flex; align-items: center; gap: calc(var(--u) * 1.4); flex: 0 0 auto; }
+.theme-btn {
+  width: var(--ctl); height: var(--ctl); min-height: var(--ctl); padding: 0; border: 0; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer;
+  background: var(--glass); -webkit-tap-highlight-color: transparent;
+}
+.theme-btn .theme-moon { display: none; }
+[data-theme="light"] .theme-btn .theme-sun { display: none; }
+[data-theme="light"] .theme-btn .theme-moon { display: block; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .theme-btn .theme-sun { display: none; }
+  :root:not([data-theme]) .theme-btn .theme-moon { display: block; }
+}
+.lang {
+  display: flex; align-items: center; gap: calc(var(--u) * 1.2);
+  padding: calc(var(--u) * .6) calc(var(--u) * 2) calc(var(--u) * .6) calc(var(--u) * 1.2); border-radius: 999px;
+}
+.lang span[data-i] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.lang select {
+  appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; color: var(--text);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  max-width: calc(var(--u) * 28);
+  padding: 0 calc(var(--u) * 5.5) 0 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' fill='none'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%238e8e93' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right calc(var(--u) * .4) center; background-size: calc(var(--u) * 2.2) auto;
+}
+.lang select option { color: #111; }
+.portal, #displayForm, .block form { display: grid; gap: var(--gap); }
+.glass {
+  background: var(--glass);
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  backdrop-filter: blur(24px) saturate(1.7);
+}
+.block { border-radius: var(--r-card); padding: var(--pad); display: grid; gap: var(--gap); }
+.block h2 {
+  margin: 0; padding-left: calc(var(--u) * 1.2); font-size: calc(var(--u) * 3.8); font-weight: 600; letter-spacing: -.02em;
+  display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 2);
+}
+.block h2 .meta { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: calc(var(--u) * 46); }
+.block.on { background: var(--block-on); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: end; }
+.field { display: grid; gap: calc(var(--u) * .7); min-width: 0; }
+.field > label, .lab {
+  line-height: 1.25;
+  font-size: var(--fs-sm); font-weight: 600; color: var(--muted);
+}
+input, select, .btn {
+  width: 100%; height: var(--ctl); min-height: var(--ctl); border-radius: var(--r);
+  font: inherit; font-size: var(--fs); line-height: 1.15;
+}
+input, select {
+  border: 0;
+  background: var(--field); color: var(--text);
+  padding: 0 calc(var(--u) * 2.4);
+  -webkit-appearance: none; appearance: none;
+}
+select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238e8e93' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right calc(var(--u) * 2) center; padding-right: calc(var(--u) * 5);
+}
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+select option { color: #111; }
+input::placeholder { color: var(--muted); }
+.hint { margin: 0; font-size: var(--fs-sm); line-height: 1.35; color: var(--muted); }
+.ota-row { display: grid; gap: calc(var(--u) * 1.2); }
+.ota-row input[type=file] {
+  height: auto; min-height: var(--ctl); padding: calc(var(--u) * 1.6) calc(var(--u) * 2);
+  font-size: var(--fs-sm);
+}
+.ota-progress {
+  display: none; height: calc(var(--u) * 1.6); border-radius: 999px;
+  background: var(--pill-track); overflow: hidden;
+}
+.ota-progress.on { display: block; }
+.ota-progress > span {
+  display: block; height: 100%; width: 0; background: var(--accent);
+  transition: width .12s linear;
+}
+.btn {
+  font-weight: 600; color: var(--text);
+  border: 0;
+  background: var(--btn); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 1);
+  padding: 0 calc(var(--u) * 1.4); overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn .btn-label { min-width: 0; font-size: calc(var(--u) * 3.3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn:disabled { opacity: .45; }
+.btn.ok, .btn.go, .btn.bad { color: #fff; }
+.btn.ok { background: var(--success); }
+.btn.go { background: var(--accent); }
+.btn.bad { background: var(--danger); }
+.btn.icon-only { padding: 0; gap: 0; }
+.btn.icon-only .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.btn.icon-only.show-label .btn-label {
+  position: static; width: auto; height: auto; clip: auto; overflow: hidden; font-size: calc(var(--u) * 2.6);
+}
+.icon { width: calc(var(--u) * 4); height: calc(var(--u) * 4); display: block; fill: currentColor; flex: 0 0 auto; }
+.step { display: grid; grid-template-columns: var(--ctl) minmax(0,1fr) var(--ctl); gap: var(--gap); }
+.step input { text-align: center; font-size: calc(var(--u) * 4.8); font-weight: 600; line-height: 1; -moz-appearance: textfield; }
+.step input::-webkit-outer-spin-button, .step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.step button { font-size: calc(var(--u) * 5); font-weight: 500; padding: 0; }
+.switches { display: grid; border-radius: var(--r); background: var(--switch-bg); overflow: hidden; }
+.switches label {
+  display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2);
+  min-height: var(--ctl); padding: calc(var(--u) * 1.4) calc(var(--u) * 2.4); font-size: calc(var(--u) * 3.3); line-height: 1.3;
+}
+.switches label span { flex: 1; min-width: 0; }
+.switches label + label { border-top: 0; }
+.switches input {
+  appearance: none; -webkit-appearance: none;
+  width: calc(var(--u) * 11); height: calc(var(--u) * 6.4); min-height: 0;
+  border: 0; border-radius: 999px; background: rgba(120,120,128,.45); position: relative; padding: 0; flex: 0 0 auto;
+}
+.switches input::after {
+  content: ""; position: absolute; top: calc(var(--u) * .5); left: calc(var(--u) * .5); width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); border-radius: 50%; background: #fff;
+}
+.switches input:checked { background: var(--accent); }
+.switches input:checked::after { left: calc(var(--u) * 5.1); }
+.switches label:has(input:disabled) { opacity: .5; }
+.bright {
+  width: 100%;
+  padding: var(--pad);
+  border-radius: var(--r-card);
+  margin-bottom: var(--gap);
+}
+.bright-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+  padding-left: calc(var(--u) * 1.2);
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 600;
+  letter-spacing: -.02em;
+  color: var(--text);
+}
+.bright-test {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.2);
+  flex: 0 0 auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.bright-test input {
+  appearance: none; -webkit-appearance: none;
+  width: calc(var(--u) * 11); height: calc(var(--u) * 6.4); min-height: 0;
+  border: 0; border-radius: 999px; background: rgba(120,120,128,.45); position: relative; padding: 0; flex: 0 0 auto;
+}
+.bright-test input::after {
+  content: ""; position: absolute; top: calc(var(--u) * .5); left: calc(var(--u) * .5);
+  width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); border-radius: 50%; background: #fff;
+}
+.bright-test input:checked { background: var(--accent); }
+.bright-test input:checked::after { left: calc(var(--u) * 5.1); }
+.bright-faces {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  align-items: stretch;
+}
+.bright-faces .face-title {
+  margin: 0;
+  padding-left: calc(var(--u) * .6);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.25;
+}
+.face-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  align-items: stretch;
+  min-width: 0;
+}
+.face-pills .pill {
+  grid-row: auto;
+  width: 100%;
+  height: auto;
+  min-height: calc(var(--u) * 26);
+  min-width: 0;
+  aspect-ratio: 1 / 3.05;
+}
+.cc {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: auto auto;
+  gap: var(--gap);
+  padding: var(--pad);
+  border-radius: var(--r-card);
+  align-items: stretch;
+}
+.pill {
+  --v: 5; grid-row: span 2; position: relative; width: 100%; height: 100%; min-height: 0;
+  border-radius: var(--r-pill); overflow: hidden; touch-action: none; cursor: ns-resize;
+  background: var(--pill-track); border: 0;
+}
+.pill .fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v) * 1%); background: #fff; pointer-events: none; }
+.pill .mark {
+  position: absolute; z-index: 1; left: 50%; bottom: calc(var(--u) * 2.6); transform: translateX(-50%);
+  color: #fff; mix-blend-mode: difference; pointer-events: none;
+}
+.pill .mark .icon { width: calc(var(--u) * 5.2); height: calc(var(--u) * 5.2); }
+.pill input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pill .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pill output {
+  position: absolute; left: calc(var(--u) * .4); right: calc(var(--u) * .4); top: calc(var(--u) * 1.8); z-index: 2;
+  margin: 0; padding: 0; border: 0; outline: 0; background: transparent; display: block;
+  text-align: center; font-size: calc(var(--u) * 2.9); font-weight: 700; line-height: 1; color: #fff;
+  mix-blend-mode: difference; pointer-events: none; -webkit-appearance: none; appearance: none;
+}
+.tile {
+  width: 100%; aspect-ratio: 1; min-width: 0; border-radius: var(--r-tile);
+  border: 0;
+  background: var(--tile);
+  color: var(--text); cursor: pointer; padding: calc(var(--u) * 1.2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * .4);
+  font: inherit; text-align: center; overflow: hidden; position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.tile .icon { width: calc(var(--u) * 5.6); height: calc(var(--u) * 5.6); }
+.tile .lbl {
+  max-width: 100%; font-size: calc(var(--u) * 2.9); font-weight: 600; line-height: 1.15;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tile.on, #toggleScreenSwap.success { background: var(--accent); color: #fff; }
+.acts .btn .icon { width: calc(var(--u) * 4.6); height: calc(var(--u) * 4.6); }
+.acts .btn .btn-label { font-size: calc(var(--u) * 3.1); }
+.menu { border-radius: var(--r-card); padding: 0 var(--pad); }
+.menu summary {
+  list-style: none; cursor: pointer; min-height: var(--ctl);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: var(--fs); font-weight: 600;
+}
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: "›"; color: var(--muted); font-size: calc(var(--u) * 4.4); font-weight: 400; }
+.menu[open] summary::after { content: "⌄"; }
+.help { margin: 0 0 calc(var(--u) * 2); padding: 0 0 0 calc(var(--u) * 4.2); color: var(--help); font-size: calc(var(--u) * 3.2); line-height: 1.45; }
+.help li { margin: calc(var(--u) * .8) 0; }
+.acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--gap); }
+.footer {
+  margin: calc(var(--u) * 4) 0 0; text-align: center;
+}
+.footer p { margin: 0; font-size: calc(var(--u) * 2.8); line-height: 1.4; }
+.footer a { color: var(--muted); text-decoration: none; }
+.footer a:active { color: var(--accent); }
+/* Icons: Material Design Icons (@mdi/svg 7.4.47, Apache-2.0) — inline SVG, no CDN */
+
+.range-out{font-size:var(--fs-sm);color:var(--muted);}
+.portal-nav{margin:0;flex:1;}
+.portal-nav a{color:var(--accent);text-decoration:none;}
+.switches{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*2);}
+</style>
+</head>
+<body>
+  <div class="shell">
+    <h1 class="app-title" data-i="title">Fill light</h1>
+    <header class="topbar">
+      <p class="hint portal-nav"><a href="/tally" data-i="openTallyPortal">Tally setup →</a></p>
+      <div class="top-actions">
+        <button type="button" id="themeToggle" class="theme-btn"><span class="cap" data-i="themeToggle">Theme</span></button>
+        <label class="lang glass"><span data-i="language">Language</span><select id="language"><option value="en">English</option><option value="zh">繁體中文</option></select></label>
+      </div>
+    </header>
+    <p class="hint" data-i="fillPortalHint">Same hotspot SSID and password.</p>
+    <form id="fillForm" class="portal">
+      <section class="block glass" id="fillSection">
+        <h2 data-i="fillTitle">Fill light</h2>
+        <div class="field"><label for="fillBrightness" data-i="fillBrightness">Brightness</label><input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100"><output id="fillBrightnessValue" class="range-out">100%</output></div>
+        <div class="row2">
+          <div class="field"><label for="fillFaces" data-i="fillFaces">Faces</label><select id="fillFaces" name="fill_faces"><option value="2" data-i="fillFaceBoth">Both</option><option value="1" data-i="fillFaceTalent">Talent</option><option value="0" data-i="fillFaceOperator">Operator</option><option value="3" data-i="fillFaceOff">Off</option></select></div>
+          <div class="field"><label for="fillMode" data-i="fillMode">Mode</label><select id="fillMode" name="fill_mode"><option value="0" data-i="fillModeColour">Colour</option><option value="1" data-i="fillModeFx">FX</option></select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="fillColour" data-i="fillColour">Colour</label><select id="fillColour" name="fill_colour"></select></div>
+          <div class="field"><label for="fillFx" data-i="fillFx">Effect</label><select id="fillFx" name="fill_fx"></select></div>
+        </div>
+        <div class="field"><label for="fillFxSpeed" data-i="fillFxSpeed">FX speed</label><input id="fillFxSpeed" name="fill_fx_speed" type="range" min="0" max="100" value="50"><output id="fillFxSpeedValue" class="range-out">50%</output></div>
+        <label class="switches"><span data-i="talentFillAssist">Talent fill</span><input type="checkbox" id="talentFillAssistCheck"></label>
+        <input id="talentFillAssist" name="talent_fill" type="hidden" value="0">
+        <p class="hint" data-i="talentFillAssistHint">Operator: tally · Talent: white fill</p>
+      </section>
+      <details class="menu glass"><summary><span data-i="buttonsHelp">Manual</span></summary><ul class="help">
+        <li data-i="helpFillHold">SET 5s</li><li data-i="helpFillShortSet">SET</li><li data-i="helpFillDoubleSet">SET×2</li>
+        <li data-i="helpFillUpDown">hold UP/DOWN</li><li data-i="helpFillShortUpDown">UP/DOWN</li><li data-i="helpFillDoubleUpDown">UP/DOWN×2</li>
+      </ul></details>
+      <div class="acts"><button type="submit" id="saveFill" class="btn ok"><span class="btn-label" data-i="saveFill">Save</span></button></div>
+    </form>
+    <footer class="footer"><p><a href="https://link.rioli.app/tallighty" target="_blank" rel="noopener">Designed and built with ❤️ by Rio.</a></p></footer>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const FILL_COLOUR_KEYS = ["fillColWhite","fillColWarm","fillColRed","fillColOrange","fillColYellow","fillColGreen","fillColCyan","fillColBlue","fillColMagenta"];
+    const FILL_FX_KEYS = ["fillFxBreathe","fillFxColourWash","fillFxStrobe","fillFxPulse","fillFxLightning","fillFxFire","fillFxCandle","fillFxPaparazzi","fillFxPolice","fillFxAmbulance"];
+    const T = {
+      en: {
+        title: "Fill light setup", language: "Language", themeToggle: "Theme",
+        openTallyPortal: "Tally setup →",
+        fillPortalHint: "Same hotspot SSID and password as tally setup. Sliders preview on the LEDs; Save stores settings for fill mode.",
+        fillTitle: "Fill light", fillBrightness: "Brightness", fillFaces: "Faces",
+        fillFaceOperator: "Operator", fillFaceTalent: "Talent", fillFaceBoth: "Both", fillFaceOff: "Off",
+        fillMode: "Mode", fillModeColour: "Colour", fillModeFx: "FX", fillColour: "Colour", fillFx: "Effect",
+        fillFxSpeed: "FX speed",
+        fillColWhite: "White", fillColWarm: "Warm white", fillColRed: "Red", fillColOrange: "Orange",
+        fillColYellow: "Yellow", fillColGreen: "Green", fillColCyan: "Cyan", fillColBlue: "Blue", fillColMagenta: "Magenta",
+        fillFxBreathe: "Breathe", fillFxColourWash: "Colour wash", fillFxStrobe: "Strobe", fillFxPulse: "Pulse",
+        fillFxLightning: "Lightning", fillFxFire: "Fire", fillFxCandle: "Candle", fillFxPaparazzi: "Paparazzi",
+        fillFxPolice: "Police", fillFxAmbulance: "Ambulance",
+        talentFillAssist: "Talent fill", talentFillAssistHint: "Operator: tally · Talent: white fill (while in tally mode)",
+        buttonsHelp: "Manual",
+        helpFillHold: "SET 5s — enter/exit fill mode", helpFillShortSet: "Fill · SET — both / Talent / Operator / off",
+        helpFillDoubleSet: "Fill · SET×2 — colour / FX mode", helpFillUpDown: "Fill · hold UP/DOWN — brightness",
+        helpFillShortUpDown: "Fill · UP/DOWN — colour (Colour) or FX speed (FX)",
+        helpFillDoubleUpDown: "Fill · UP/DOWN×2 — cycle FX (FX mode only)",
+        saveFill: "Save", saving: "…", saved: "OK", failed: "Err"
+      },
+      zh: {
+        title: "補光燈設定", language: "語言", themeToggle: "主題",
+        openTallyPortal: "Tally 設定 →",
+        fillPortalHint: "與 Tally 設定共用同一熱點名稱與密碼。滑桿即時預覽 LED；儲存後寫入補光設定。",
+        fillTitle: "補光燈", fillBrightness: "亮度", fillFaces: "面",
+        fillFaceOperator: "操作員", fillFaceTalent: "人才", fillFaceBoth: "兩面", fillFaceOff: "關",
+        fillMode: "模式", fillModeColour: "顏色", fillModeFx: "效果", fillColour: "顏色", fillFx: "效果",
+        fillFxSpeed: "效果速度",
+        fillColWhite: "白", fillColWarm: "暖白", fillColRed: "紅", fillColOrange: "橙", fillColYellow: "黃",
+        fillColGreen: "綠", fillColCyan: "青", fillColBlue: "藍", fillColMagenta: "紫紅",
+        fillFxBreathe: "呼吸", fillFxColourWash: "幻彩", fillFxStrobe: "頻閃", fillFxPulse: "脈搏",
+        fillFxLightning: "閃電", fillFxFire: "火焰", fillFxCandle: "蠟燭", fillFxPaparazzi: "狗仔閃光",
+        fillFxPolice: "警燈", fillFxAmbulance: "救護",
+        talentFillAssist: "人才補光", talentFillAssistHint: "操作員：tally · 人才：白光（Tally 模式）",
+        buttonsHelp: "按鈕",
+        helpFillHold: "SET 5秒 — 進入/退出補光模式", helpFillShortSet: "補光 · SET — 兩面 / 人才 / 操作員 / 關",
+        helpFillDoubleSet: "補光 · SET×2 — 顏色 / 效果模式", helpFillUpDown: "補光 · 按住 UP/DOWN — 亮度",
+        helpFillShortUpDown: "補光 · UP/DOWN — 顏色或效果速度", helpFillDoubleUpDown: "補光 · UP/DOWN×2 — 切換效果",
+        saveFill: "儲存", saving: "…", saved: "OK", failed: "錯誤"
+      }
+    };
+    const tr = k => (T[$("language")?.value || "en"] || T.en)[k] ?? k;
+    const translate = () => {
+      document.documentElement.lang = $("language")?.value === "zh" ? "zh-Hant" : "en";
+      document.querySelectorAll("[data-i]").forEach(el => {
+        const k = el.getAttribute("data-i"); if (!k || el.tagName === "OPTION") return;
+        const t = tr(k);
+        if (el.tagName === "BUTTON" && !el.querySelector(".btn-label")) el.textContent = t;
+        else if (el.classList.contains("lbl") || el.classList.contains("cap")) el.textContent = t;
+        else el.textContent = t;
+      });
+      document.title = tr("title");
+      populateFillSelects();
+    };
+    const feedback = (btn, msg, ms = 4000) => {
+      if (!btn) return;
+      const lbl = btn.querySelector(".btn-label");
+      if (lbl) lbl.textContent = msg; else btn.textContent = msg;
+      if (ms) setTimeout(() => { if (lbl) lbl.textContent = tr("saveFill"); else btn.textContent = tr("saveFill"); }, ms);
+    };
+    const syncTalentFill = () => { $("talentFillAssist").value = $("talentFillAssistCheck").checked ? "1" : "0"; };
+    const syncFillModeUi = () => {
+      const fx = $("fillMode").value === "1";
+      $("fillColour").disabled = fx; $("fillFx").disabled = !fx;
+    };
+    const updateFillOutputs = () => {
+      $("fillBrightnessValue").textContent = $("fillBrightness").value + "%";
+      $("fillFxSpeedValue").textContent = $("fillFxSpeed").value + "%";
+    };
+    const populateFillSelects = () => {
+      const col = $("fillColour"), fx = $("fillFx");
+      const cv = col.value || "0", fv = fx.value || "0";
+      col.replaceChildren(); fx.replaceChildren();
+      FILL_COLOUR_KEYS.forEach((k, i) => {
+        const o = document.createElement("option"); o.value = String(i); o.dataset.i = k; o.textContent = tr(k); col.appendChild(o);
+      });
+      FILL_FX_KEYS.forEach((k, i) => {
+        const o = document.createElement("option"); o.value = String(i); o.dataset.i = k; o.textContent = tr(k); fx.appendChild(o);
+      });
+      col.value = cv; fx.value = fv;
+      [["fillFaceOperator",0],["fillFaceTalent",1],["fillFaceBoth",2],["fillFaceOff",3]].forEach(([k,v]) => {
+        const o = $("fillFaces")?.querySelector('option[value="'+v+'"]'); if (o) o.textContent = tr(k);
+      });
+      syncFillModeUi();
+    };
+    const applyFillState = d => {
+      if (d.fillBrightness != null) $("fillBrightness").value = d.fillBrightness;
+      if (d.fillFaces != null) $("fillFaces").value = String(d.fillFaces);
+      if (d.fillMode != null) $("fillMode").value = String(d.fillMode);
+      if (d.fillColour != null) $("fillColour").value = String(d.fillColour);
+      if (d.fillFx != null) $("fillFx").value = String(d.fillFx);
+      if (d.fillFxSpeed != null) $("fillFxSpeed").value = d.fillFxSpeed;
+      if (d.talentFillAssist != null) $("talentFillAssistCheck").checked = !!d.talentFillAssist;
+      syncTalentFill(); syncFillModeUi(); updateFillOutputs();
+    };
+    let previewTimer = 0, previewBusy = false;
+    const previewFill = async () => {
+      if (previewBusy) return; previewBusy = true; syncTalentFill();
+      try {
+        const r = await fetch("/preview-fill", { method: "POST", headers: {"Content-Type":"application/x-www-form-urlencoded"},
+          body: new URLSearchParams(new FormData($("fillForm"))) });
+        if (!r.ok) feedback($("saveFill"), tr("failed"));
+      } catch (e) { feedback($("saveFill"), tr("failed")); }
+      previewBusy = false;
+    };
+    $("fillForm").onsubmit = e => {
+      e.preventDefault(); syncTalentFill();
+      const b = $("saveFill"); b.disabled = true; feedback(b, tr("saving"), 0);
+      fetch("/save-fill", { method: "POST", headers: {"Content-Type":"application/x-www-form-urlencoded"},
+        body: new URLSearchParams(new FormData($("fillForm"))) })
+        .then(r => r.text().then(t => feedback(b, r.ok ? tr("saved") : (t || tr("failed")), r.ok ? 4000 : 5000)))
+        .catch(() => feedback(b, tr("failed"))).finally(() => { b.disabled = false; });
+    };
+    ["fillBrightness","fillFxSpeed","fillFaces","fillMode","fillColour","fillFx"].forEach(id => {
+      const el = $(id); if (!el) return;
+      el.addEventListener("input", () => { updateFillOutputs(); syncFillModeUi(); clearTimeout(previewTimer); previewTimer = setTimeout(previewFill, 120); });
+      el.addEventListener("change", () => { updateFillOutputs(); syncFillModeUi(); previewFill(); });
+    });
+    $("talentFillAssistCheck").onchange = () => { syncTalentFill(); previewFill(); };
+    $("language").onchange = () => { translate(); localStorage.setItem("tallighty-lang", $("language").value); };
+    const THEME_KEY = "tallighty-theme";
+    const applyTheme = t => { document.documentElement.dataset.theme = t; localStorage.setItem(THEME_KEY, t); };
+    $("themeToggle").onclick = () => applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+    applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+    $("language").value = localStorage.getItem("tallighty-lang") || "en";
+    translate();
+    updateFillOutputs();
+    fetch("/fill-state", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => { if (d) applyFillState(d); }).catch(() => {});
+</script>
+</body>
+</html>

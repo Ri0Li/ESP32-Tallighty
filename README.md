@@ -194,7 +194,7 @@ Deploy: see [`web-config/README.md`](web-config/README.md) (`npm install` && `np
 
 In the portal **Config** section:
 
-- **Export** downloads `tallighty-config-XXXXXX.json` (XXXXXX = SoftAP id digits from the chip MAC; Wi‑Fi, hotspot password, server IP, display — includes passwords for cloning units; fill-light prefs stay on-device only)
+- **Export** downloads `tallighty-config-XXXXXX.json` (XXXXXX = SoftAP id digits from the chip MAC; Wi‑Fi, hotspot password, server IP, display, fill-light — includes passwords for cloning units)
 - **Upload** restores settings from that JSON (`POST /config/import`)
 
 To apply that file over USB without the portal, see **Flash with config (CLI)** above (`firmware/data/import-config.json` → `uploadfs`).
@@ -203,7 +203,9 @@ Listener identity (`listener_id`) is not exported — each chip keeps its own.
 
 **Optional:** copy an export to `firmware/data/import-config.json` before `uploadfs`; firmware applies it once at boot and deletes the file (handy for factory provisioning without the web site).
 
-On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot — default password is `ts` plus those 6 digits (from the chip MAC; changeable in the portal **Hotspot** section) — and open `http://192.168.4.1`. Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
+On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot — default password is `ts` plus those 6 digits (from the chip MAC; changeable in the portal **Hotspot** section) — and open `http://192.168.4.1` for **tally setup** (camera, display, Wi‑Fi, server). **Fill light** uses the **same SSID and password** but a separate page: `http://192.168.4.1/fill` (or captive redirect to the fill portal while in fill mode). The Cloudflare config simulator does not show fill controls; configure fill on the device AP or via exported JSON.
+
+Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
 
 #### On-device controls
 
@@ -217,9 +219,10 @@ Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Ho
 | Hide / show camera number | Short **SET** |
 | Flip Operator / Talent screens | Double-click **SET** |
 | Toggle setup hotspot | Hold **UP** or **DOWN** ~1.5s (Wi‑Fi icon feedback) |
-| Display brightness | Captive portal **Display** section: separate **Operator** / **Talent** text and background sliders (UI 0–100% maps to ~0–60% NeoPixel output); turn **Test** on for live LED preview while adjusting, off to apply only when you **Save** |
+| Display brightness | Tally portal **Display** section: separate **Operator** / **Talent** text and background sliders (UI 0–100% maps to ~0–60% NeoPixel output); turn **Test** on for live LED preview while adjusting, off to apply only when you **Save** |
+| Fill light defaults | Tally portal link **Fill light setup** → `/fill` (same hotspot). Or join hotspot in **fill mode** (SET 5s) — phone opens the fill portal automatically |
 
-**Fill light mode** (Wi‑Fi and tally pause; device is a standalone light)
+**Fill light mode** (tally / Wi‑Fi STA pause; **setup hotspot stays on** for the fill portal — same SSID/password)
 | Action | How |
 |--------|-----|
 | Lit faces | Short **SET** cycles both → Talent → Operator → off |
