@@ -224,7 +224,9 @@ Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Ho
 
 **Fill light mode** (tally / Wi‑Fi STA pause; **setup hotspot stays on** for the fill portal — same SSID/password)
 
-On-device buttons only adjust brightness, lit faces, and colour. **FX mode, FX speed, and effect selection** are on the fill portal (`/fill`) or in exported JSON — not on the buttons.
+On-device buttons only adjust brightness, lit faces, and preset colour (UP/DOWN). **Custom colour (HSL), FX mode, FX speed, and effect selection** are on the fill portal (`/fill`) or in exported JSON (`fill.rgb`) — not on the buttons. The fill portal shows a live colour swatch and drives the LEDs while you adjust sliders.
+
+Preview the fill portal locally (stub APIs, no device): `python3 scripts/fill-portal-dev.py` → open `http://127.0.0.1:8765/fill.html`. After changing files under `firmware/data/`, run **Upload Filesystem Image** (`uploadfs`) before testing on hardware.
 
 | Action | How |
 |--------|-----|

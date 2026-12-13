@@ -161,6 +161,9 @@ bool fillLightActive = false;
 uint8_t fillFaceMask = FILL_FACE_BOTH;
 uint8_t fillMode = FILL_MODE_COLOUR;
 uint8_t fillColourIndex = 0;
+uint8_t fillRed = 255;
+uint8_t fillGreen = 255;
+uint8_t fillBlue = 255;
 uint8_t fillFxIndex = FILL_FX_BREATHE;
 uint8_t fillFxSpeedPct = 50;
 const uint8_t FILL_FX_SPEED_STEP = 10;
@@ -448,6 +451,9 @@ void persistFillLightSettings() {
   preferences.putUChar("fill_faces", fillFaceMask);
   preferences.putUChar("fill_mode", fillMode);
   preferences.putUChar("fill_col", fillColourIndex);
+  preferences.putUChar("fill_rgb_r", fillRed);
+  preferences.putUChar("fill_rgb_g", fillGreen);
+  preferences.putUChar("fill_rgb_b", fillBlue);
   preferences.putUChar("fill_fx", fillFxIndex);
   preferences.putUChar("fill_spd", constrain(fillFxSpeedPct, 0, 100));
   preferences.end();
@@ -479,6 +485,12 @@ unsigned long fillFxEffectNow(unsigned long now) {
   return max(1ul, (now * 100ul) / num);
 }
 
+void fillColourRgb(uint8_t index, uint8_t& red, uint8_t& green, uint8_t& blue);
+
+void syncFillRgbFromIndex() {
+  fillColourRgb(fillColourIndex, fillRed, fillGreen, fillBlue);
+}
+
 void stepFillColour(int direction) {
   if (direction > 0) {
     fillColourIndex = (fillColourIndex + 1) % FILL_COLOUR_COUNT;
@@ -486,6 +498,7 @@ void stepFillColour(int direction) {
     fillColourIndex =
         (fillColourIndex + FILL_COLOUR_COUNT - 1) % FILL_COLOUR_COUNT;
   }
+  syncFillRgbFromIndex();
   persistFillLightSettings();
 }
 
@@ -527,6 +540,7 @@ void loadFillLightSettings() {
   fillFaceMask = FILL_FACE_BOTH;
   fillMode = FILL_MODE_COLOUR;
   fillColourIndex = 0;
+  syncFillRgbFromIndex();
   fillFxIndex = FILL_FX_BREATHE;
   fillFxSpeedPct = 50;
   if (!preferences.begin("tally-store", true)) return;
@@ -538,6 +552,13 @@ void loadFillLightSettings() {
   fillColourIndex = preferences.getUChar("fill_col", 0) % FILL_COLOUR_COUNT;
   fillFxIndex = preferences.getUChar("fill_fx", FILL_FX_BREATHE) % FILL_FX_COUNT;
   fillFxSpeedPct = constrain(preferences.getUChar("fill_spd", 50), 0, 100);
+  if (preferences.isKey("fill_rgb_r")) {
+    fillRed = preferences.getUChar("fill_rgb_r", 255);
+    fillGreen = preferences.getUChar("fill_rgb_g", 255);
+    fillBlue = preferences.getUChar("fill_rgb_b", 255);
+  } else {
+    syncFillRgbFromIndex();
+  }
   preferences.end();
 }
 
@@ -603,8 +624,9 @@ void drawFillPanel(Adafruit_NeoMatrix& matrix, bool lit, uint8_t intensity) {
     matrix.fillScreen(0);
     return;
   }
-  uint8_t baseR = 0, baseG = 0, baseB = 0;
-  fillColourRgb(fillColourIndex, baseR, baseG, baseB);
+  const uint8_t baseR = fillRed;
+  const uint8_t baseG = fillGreen;
+  const uint8_t baseB = fillBlue;
 
   if (fillMode == FILL_MODE_COLOUR) {
     matrix.fillScreen(matrix.Color(scaleColourComponent(baseR, intensity),
@@ -1995,8 +2017,6 @@ bool loadFillArgumentsFromForm() {
   if (!boundedIntegerArg("fill_brightness", 0, 100, bri) ||
       !boundedIntegerArg("fill_faces", 0, 3, facesArg) ||
       !boundedIntegerArg("fill_mode", 0, 1, modeArg) ||
-      !boundedIntegerArg("fill_colour", 0, static_cast<int>(FILL_COLOUR_COUNT) - 1,
-                         colArg) ||
       !boundedIntegerArg("fill_fx", 0, static_cast<int>(FILL_FX_COUNT) - 1, fxArg) ||
       !boundedIntegerArg("fill_fx_speed", 0, 100, spdArg)) {
     return false;
@@ -2004,9 +2024,29 @@ bool loadFillArgumentsFromForm() {
   fillBrightnessPct = bri;
   fillFaceMask = static_cast<uint8_t>(facesArg);
   fillMode = modeArg == static_cast<int>(FILL_MODE_FX) ? FILL_MODE_FX : FILL_MODE_COLOUR;
-  fillColourIndex = static_cast<uint8_t>(colArg);
   fillFxIndex = static_cast<uint8_t>(fxArg);
   fillFxSpeedPct = static_cast<uint8_t>(spdArg);
+  if (server.hasArg("fill_rgb_r") && server.hasArg("fill_rgb_g") &&
+      server.hasArg("fill_rgb_b")) {
+    int rArg = fillRed;
+    int gArg = fillGreen;
+    int bArg = fillBlue;
+    if (!boundedIntegerArg("fill_rgb_r", 0, 255, rArg) ||
+        !boundedIntegerArg("fill_rgb_g", 0, 255, gArg) ||
+        !boundedIntegerArg("fill_rgb_b", 0, 255, bArg)) {
+      return false;
+    }
+    fillRed = static_cast<uint8_t>(rArg);
+    fillGreen = static_cast<uint8_t>(gArg);
+    fillBlue = static_cast<uint8_t>(bArg);
+  } else if (server.hasArg("fill_colour")) {
+    if (!boundedIntegerArg("fill_colour", 0, static_cast<int>(FILL_COLOUR_COUNT) - 1,
+                           colArg)) {
+      return false;
+    }
+    fillColourIndex = static_cast<uint8_t>(colArg);
+    syncFillRgbFromIndex();
+  }
   return true;
 }
 
@@ -2122,6 +2162,9 @@ void handleFillState() {
   result["fillFaces"] = fillFaceMask;
   result["fillMode"] = fillMode;
   result["fillColour"] = fillColourIndex;
+  result["fillRgbR"] = fillRed;
+  result["fillRgbG"] = fillGreen;
+  result["fillRgbB"] = fillBlue;
   result["fillFx"] = fillFxIndex;
   result["fillFxSpeed"] = fillFxSpeedPct;
   result["fillActive"] = fillLightActive;
@@ -2425,6 +2468,10 @@ void handleConfigExport() {
   fill["faces"] = fillFaceMask;
   fill["mode"] = fillMode;
   fill["colour"] = fillColourIndex;
+  JsonObject fillRgb = fill["rgb"].to<JsonObject>();
+  fillRgb["r"] = fillRed;
+  fillRgb["g"] = fillGreen;
+  fillRgb["b"] = fillBlue;
   fill["fx"] = fillFxIndex;
   fill["fxSpeed"] = fillFxSpeedPct;
 
@@ -2469,6 +2516,9 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   uint8_t newFillFaces = fillFaceMask;
   uint8_t newFillMode = fillMode;
   uint8_t newFillCol = fillColourIndex;
+  uint8_t newFillR = fillRed;
+  uint8_t newFillG = fillGreen;
+  uint8_t newFillB = fillBlue;
   uint8_t newFillFx = fillFxIndex;
   uint8_t newFillFxSpeed = fillFxSpeedPct;
 
@@ -2560,6 +2610,14 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     if (!fill["colour"].isNull()) {
       newFillCol = static_cast<uint8_t>(fill["colour"].as<int>() % FILL_COLOUR_COUNT);
     }
+    if (fill["rgb"].is<JsonObject>()) {
+      JsonObject rgb = fill["rgb"].as<JsonObject>();
+      if (!rgb["r"].isNull()) newFillR = constrain(rgb["r"].as<int>(), 0, 255);
+      if (!rgb["g"].isNull()) newFillG = constrain(rgb["g"].as<int>(), 0, 255);
+      if (!rgb["b"].isNull()) newFillB = constrain(rgb["b"].as<int>(), 0, 255);
+    } else if (!fill["colour"].isNull()) {
+      fillColourRgb(newFillCol, newFillR, newFillG, newFillB);
+    }
     if (!fill["fx"].isNull()) {
       newFillFx = static_cast<uint8_t>(fill["fx"].as<int>() % FILL_FX_COUNT);
     }
@@ -2595,6 +2653,9 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   fillFaceMask = newFillFaces;
   fillMode = newFillMode;
   fillColourIndex = newFillCol;
+  fillRed = newFillR;
+  fillGreen = newFillG;
+  fillBlue = newFillB;
   fillFxIndex = newFillFx;
   fillFxSpeedPct = newFillFxSpeed;
   syncCommittedBrightness();

@@ -351,3 +351,87 @@ input::placeholder { color: var(--muted); }
 .footer a:active { color: var(--accent); }
 .portal-nav { margin: 0; flex: 1; min-width: 0; }
 .portal-nav a { color: var(--accent); text-decoration: none; }
+.face-field-label {
+  display: block;
+  margin-bottom: calc(var(--u) * 1.2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.fill-faces-cc {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto;
+  padding: 0;
+  gap: var(--gap);
+}
+.fill-faces-cc .tile {
+  aspect-ratio: auto;
+  min-height: var(--ctl);
+  padding: calc(var(--u) * 2) calc(var(--u) * 1.2);
+}
+.field-label {
+  display: block;
+  margin: 0 0 calc(var(--u) * 1.4);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.fill-faces-cc {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto;
+  padding: 0;
+  gap: var(--gap);
+}
+.fill-faces-cc .tile {
+  aspect-ratio: auto;
+  min-height: calc(var(--u) * 14);
+}
+.fill-colour {
+  width: 100%;
+  padding: var(--pad);
+  border-radius: var(--r-card);
+  margin-bottom: var(--gap);
+}
+.fill-colour h2 {
+  margin: 0 0 var(--gap);
+  padding-left: calc(var(--u) * 1.2);
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+.colour-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+  padding: 0 calc(var(--u) * .6);
+}
+.colour-swatch {
+  flex: 0 0 auto;
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 14);
+  border-radius: var(--r-tile);
+  border: 1px solid rgba(128,128,128,.35);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
+}
+.colour-rgb {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.colour-sliders {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--gap);
+  align-items: stretch;
+}
+.colour-sliders .face-title { text-align: center; padding-left: 0; }
+.colour-sliders .face-pills { grid-template-columns: 1fr; }
+.pill.hue-track { background: linear-gradient(to top, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.pill.sat-track .fill { background: linear-gradient(to right, #888, hsl(var(--hue, 0), 100%, 50%)); }
+.pill.sat-track { --pill-track: linear-gradient(to top, #888 0%, hsl(var(--hue, 0), 100%, 50%) 100%); background: var(--pill-track); }
+.pill.sat-track .fill { background: hsl(var(--hue, 0), 100%, 50%); opacity: .85; }
+.pill.light-track .fill { background: #fff; }

@@ -29,12 +29,62 @@
       <section class="block glass" id="fillSection">
         <h2 data-i="fillTitle">Fill light</h2>
         <div class="row2">
-          <div class="field"><label for="fillFaces" data-i="fillFaces">Faces</label><select id="fillFaces" name="fill_faces"><option value="2" data-i="fillFaceBoth">Both</option><option value="1" data-i="fillFaceTalent">Talent</option><option value="0" data-i="fillFaceOperator">Operator</option><option value="3" data-i="fillFaceOff">Off</option></select></div>
+          <div class="field field--faces">
+            <span class="face-field-label" id="fillFacesLabel" data-i="fillFaces">Faces</span>
+            <input type="hidden" name="fill_faces" id="fillFaces" value="2">
+            <div class="cc fill-faces-cc" role="group" aria-labelledby="fillFacesLabel">
+              <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
+                <span class="lbl" data-i="fillFaceOpShort">OP</span>
+              </button>
+              <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
+                <span class="lbl" data-i="fillFaceTalent">Talent</span>
+              </button>
+            </div>
+          </div>
           <div class="field"><label for="fillMode" data-i="fillMode">Mode</label><select id="fillMode" name="fill_mode"><option value="0" data-i="fillModeColour">Colour</option><option value="1" data-i="fillModeFx">FX</option></select></div>
         </div>
-        <div class="row2">
-          <div class="field"><label for="fillColour" data-i="fillColour">Colour</label><select id="fillColour" name="fill_colour"></select></div>
+        <div class="row2" id="fillFxRow">
           <div class="field"><label for="fillFx" data-i="fillFx">Effect</label><select id="fillFx" name="fill_fx"></select></div>
+        </div>
+      </section>
+
+      <section class="fill-colour glass" id="fillColourSection" aria-labelledby="fillColourHeading">
+        <h2 id="fillColourHeading" data-i="fillColour">Colour</h2>
+        <input type="hidden" name="fill_rgb_r" id="fillRgbR" value="255">
+        <input type="hidden" name="fill_rgb_g" id="fillRgbG" value="255">
+        <input type="hidden" name="fill_rgb_b" id="fillRgbB" value="255">
+        <div class="colour-preview">
+          <div id="fillColourSwatch" class="colour-swatch" role="img" data-i="fillColourPreview" aria-label="Colour preview"></div>
+          <p class="colour-rgb" id="fillColourRgb" aria-live="polite">RGB 255 · 255 · 255</p>
+        </div>
+        <div class="colour-sliders bright-faces">
+          <p class="face-title" data-i="fillHue">Hue</p>
+          <p class="face-title" data-i="fillSaturation">Saturation</p>
+          <p class="face-title" data-i="fillLightness">Lightness</p>
+          <div class="face-pills">
+            <div class="pill hue-track" id="fillHuePill" style="--v:0">
+              <div class="fill"></div>
+              <span class="cap" id="fillHueLabel" data-i="fillHue">Hue</span>
+              <output id="fillHueValue">0°</output>
+              <input id="fillHue" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
+            </div>
+          </div>
+          <div class="face-pills">
+            <div class="pill sat-track" id="fillSatPill" style="--v:0;--hue:0">
+              <div class="fill"></div>
+              <span class="cap" id="fillSatLabel" data-i="fillSaturation">Saturation</span>
+              <output id="fillSatValue">0%</output>
+              <input id="fillSat" type="range" min="0" max="100" value="0" aria-labelledby="fillSatLabel">
+            </div>
+          </div>
+          <div class="face-pills">
+            <div class="pill light-track" id="fillLightPill" style="--v:100">
+              <div class="fill"></div>
+              <span class="cap" id="fillLightLabel" data-i="fillLightness">Lightness</span>
+              <output id="fillLightValue">100%</output>
+              <input id="fillLight" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
+            </div>
+          </div>
         </div>
       </section>
 
@@ -68,7 +118,7 @@
       <details class="menu glass"><summary><span data-i="buttonsHelp">Manual</span></summary><ul class="help">
         <li data-i="helpFillHold">SET 5s</li><li data-i="helpFillShortSet">SET</li>
         <li data-i="helpFillUpDown">hold UP/DOWN</li><li data-i="helpFillShortUpDown">UP/DOWN</li>
-        <li data-i="helpFillPortalFx">Portal</li>
+        <li data-i="helpFillPortalColour">Portal colour</li><li data-i="helpFillPortalFx">Portal</li>
       </ul></details>
       <div class="acts"><button type="submit" id="saveFill" class="btn ok"><span class="btn-label" data-i="saveFill">Save</span></button></div>
     </form>
@@ -76,7 +126,6 @@
   </div>
   <script>
     const $ = id => document.getElementById(id);
-    const FILL_COLOUR_KEYS = ["fillColWhite","fillColWarm","fillColRed","fillColOrange","fillColYellow","fillColGreen","fillColCyan","fillColBlue","fillColMagenta"];
     const FILL_FX_KEYS = ["fillFxBreathe","fillFxColourWash","fillFxStrobe","fillFxPulse","fillFxLightning","fillFxFire","fillFxCandle","fillFxPaparazzi","fillFxPolice","fillFxAmbulance"];
     const T = {
       en: {
@@ -84,18 +133,18 @@
         openTallyPortal: "Tally setup →",
         fillPortalHint: "Same hotspot SSID and password as tally setup. Controls apply live to the LEDs; Save stores settings for fill mode.",
         fillTitle: "Fill light", fillLevelsTitle: "Levels", fillBrightness: "Brightness", fillFaces: "Faces",
-        fillFaceOperator: "Operator", fillFaceTalent: "Talent", fillFaceBoth: "Both", fillFaceOff: "Off",
+        fillFaceOperator: "Operator", fillFaceOpShort: "OP", fillFaceTalent: "Talent", fillFaceBoth: "Both", fillFaceOff: "Off",
         fillMode: "Mode", fillModeColour: "Colour", fillModeFx: "FX", fillColour: "Colour", fillFx: "Effect",
+        fillHue: "Hue", fillSaturation: "Saturation", fillLightness: "Lightness", fillColourPreview: "Colour preview",
         fillFxSpeed: "FX speed",
-        fillColWhite: "White", fillColWarm: "Warm white", fillColRed: "Red", fillColOrange: "Orange",
-        fillColYellow: "Yellow", fillColGreen: "Green", fillColCyan: "Cyan", fillColBlue: "Blue", fillColMagenta: "Magenta",
         fillFxBreathe: "Breathe", fillFxColourWash: "Colour wash", fillFxStrobe: "Strobe", fillFxPulse: "Pulse",
         fillFxLightning: "Lightning", fillFxFire: "Fire", fillFxCandle: "Candle", fillFxPaparazzi: "Paparazzi",
         fillFxPolice: "Police", fillFxAmbulance: "Ambulance",
         buttonsHelp: "Manual",
         helpFillHold: "SET 5s — enter/exit fill mode", helpFillShortSet: "Fill · SET — both / Talent / Operator / off",
         helpFillUpDown: "Fill · hold UP/DOWN — brightness",
-        helpFillShortUpDown: "Fill · UP/DOWN — previous / next colour",
+        helpFillShortUpDown: "Fill · UP/DOWN — step preset colours on the device",
+        helpFillPortalColour: "Portal — HSL colour picker and swatch; live LED preview",
         helpFillPortalFx: "Portal — all controls apply live to the LEDs; Save stores settings",
         saveFill: "Save", saving: "…", saved: "OK", failed: "Err"
       },
@@ -104,18 +153,18 @@
         openTallyPortal: "Tally 設定 →",
         fillPortalHint: "與 Tally 設定共用同一熱點名稱與密碼。所有設定即時套用 LED；儲存後寫入補光設定。",
         fillTitle: "補光燈", fillLevelsTitle: "調校", fillBrightness: "亮度", fillFaces: "面",
-        fillFaceOperator: "操作員", fillFaceTalent: "人才", fillFaceBoth: "兩面", fillFaceOff: "關",
+        fillFaceOperator: "操作員", fillFaceOpShort: "OP", fillFaceTalent: "人才", fillFaceBoth: "兩面", fillFaceOff: "關",
         fillMode: "模式", fillModeColour: "顏色", fillModeFx: "效果", fillColour: "顏色", fillFx: "效果",
+        fillHue: "色調", fillSaturation: "飽和度", fillLightness: "明度", fillColourPreview: "顏色預覽",
         fillFxSpeed: "效果速度",
-        fillColWhite: "白", fillColWarm: "暖白", fillColRed: "紅", fillColOrange: "橙", fillColYellow: "黃",
-        fillColGreen: "綠", fillColCyan: "青", fillColBlue: "藍", fillColMagenta: "紫紅",
         fillFxBreathe: "呼吸", fillFxColourWash: "幻彩", fillFxStrobe: "頻閃", fillFxPulse: "脈搏",
         fillFxLightning: "閃電", fillFxFire: "火焰", fillFxCandle: "蠟燭", fillFxPaparazzi: "狗仔閃光",
         fillFxPolice: "警燈", fillFxAmbulance: "救護",
         buttonsHelp: "按鈕",
         helpFillHold: "SET 5秒 — 進入/退出補光模式", helpFillShortSet: "補光 · SET — 兩面 / 人才 / 操作員 / 關",
         helpFillUpDown: "補光 · 按住 UP/DOWN — 亮度",
-        helpFillShortUpDown: "補光 · UP/DOWN — 上一 / 下一顏色",
+        helpFillShortUpDown: "補光 · UP/DOWN — 機身切換預設顏色",
+        helpFillPortalColour: "設定頁 — HSL 顏色與預覽色塊；即時 LED 預覽",
         helpFillPortalFx: "設定頁 — 所有選項即時套用 LED；儲存寫入設定",
         saveFill: "儲存", saving: "…", saved: "OK", failed: "錯誤"
       }
@@ -123,10 +172,15 @@
     const tr = k => (T[$("language")?.value || "en"] || T.en)[k] ?? k;
     const translate = () => {
       document.documentElement.lang = $("language")?.value === "zh" ? "zh-Hant" : "en";
+      document.querySelectorAll("[data-aria]").forEach(el => {
+        const k = el.getAttribute("data-aria");
+        if (k) el.setAttribute("aria-label", tr(k));
+      });
       document.querySelectorAll("[data-i]").forEach(el => {
         const k = el.getAttribute("data-i"); if (!k || el.tagName === "OPTION") return;
         const t = tr(k);
-        if (el.tagName === "BUTTON" && !el.querySelector(".btn-label")) el.textContent = t;
+        if (el.id === "fillColourSwatch") el.setAttribute("aria-label", t);
+        else if (el.tagName === "BUTTON" && !el.querySelector(".btn-label")) el.textContent = t;
         else if (el.classList.contains("lbl") || el.classList.contains("cap")) el.textContent = t;
         else el.textContent = t;
       });
@@ -140,9 +194,96 @@
       if (ms) setTimeout(() => { if (lbl) lbl.textContent = tr("saveFill"); else btn.textContent = tr("saveFill"); }, ms);
     };
     const fillRangeIds = ["fillBrightness", "fillFxSpeed"];
+    const fillHslRangeIds = ["fillHue", "fillSat", "fillLight"];
+    const hslToRgb = (h, s, l) => {
+      h = ((h % 360) + 360) % 360;
+      s /= 100; l /= 100;
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+      const m = l - c / 2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) [r, g, b] = [c, x, 0];
+      else if (h < 120) [r, g, b] = [x, c, 0];
+      else if (h < 180) [r, g, b] = [0, c, x];
+      else if (h < 240) [r, g, b] = [0, x, c];
+      else if (h < 300) [r, g, b] = [x, 0, c];
+      else [r, g, b] = [c, 0, x];
+      return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+    };
+    const rgbToHsl = (r, g, b) => {
+      r /= 255; g /= 255; b /= 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const d = max - min;
+      let h = 0, s = 0;
+      const l = (max + min) / 2;
+      if (d > 0) {
+        s = d / (1 - Math.abs(2 * l - 1));
+        switch (max) {
+          case r: h = ((g - b) / d + (g < b ? 6 : 0)) * 60; break;
+          case g: h = ((b - r) / d + 2) * 60; break;
+          default: h = ((r - g) / d + 4) * 60; break;
+        }
+      }
+      return [Math.round(h), Math.round(s * 100), Math.round(l * 100)];
+    };
+    const faceMaskFromToggles = (opOn, talOn) => {
+      if (opOn && talOn) return 2;
+      if (opOn) return 0;
+      if (talOn) return 1;
+      return 3;
+    };
+    const togglesFromFaceMask = mask => {
+      switch (+mask) {
+        case 0: return { op: true, tal: false };
+        case 1: return { op: false, tal: true };
+        case 3: return { op: false, tal: false };
+        default: return { op: true, tal: true };
+      }
+    };
+    const syncFillFaceToggles = () => {
+      const { op, tal } = togglesFromFaceMask($("fillFaces").value);
+      const opBtn = $("fillFaceOp"), talBtn = $("fillFaceTalentBtn");
+      opBtn.classList.toggle("on", op);
+      talBtn.classList.toggle("on", tal);
+      opBtn.setAttribute("aria-pressed", op ? "true" : "false");
+      talBtn.setAttribute("aria-pressed", tal ? "true" : "false");
+    };
+    const setFillFaceMask = mask => {
+      $("fillFaces").value = String(mask);
+      syncFillFaceToggles();
+    };
     const syncFillModeUi = () => {
       const fx = $("fillMode").value === "1";
-      $("fillColour").disabled = fx; $("fillFx").disabled = !fx;
+      $("fillColourSection").hidden = fx;
+      $("fillFxRow").hidden = !fx;
+      $("fillFx").disabled = !fx;
+    };
+    const setFillRgb = (r, g, b, fromHsl = false) => {
+      $("fillRgbR").value = r; $("fillRgbG").value = g; $("fillRgbB").value = b;
+      if (!fromHsl) {
+        const [h, s, l] = rgbToHsl(r, g, b);
+        $("fillHue").value = h; $("fillSat").value = s; $("fillLight").value = l;
+      }
+      updateColourUi();
+    };
+    const updateColourUi = () => {
+      const h = +$("fillHue").value, s = +$("fillSat").value, l = +$("fillLight").value;
+      const [r, g, b] = hslToRgb(h, s, l);
+      $("fillRgbR").value = r; $("fillRgbG").value = g; $("fillRgbB").value = b;
+      const css = `hsl(${h}, ${s}%, ${l}%)`;
+      $("fillColourSwatch").style.background = css;
+      $("fillColourRgb").textContent = `RGB ${r} · ${g} · ${b}`;
+      $("fillHueValue").textContent = h + "°";
+      $("fillSatValue").textContent = s + "%";
+      $("fillLightValue").textContent = l + "%";
+      $("fillHuePill").style.setProperty("--v", (h / 360 * 100).toFixed(1));
+      $("fillSatPill").style.setProperty("--v", s);
+      $("fillLightPill").style.setProperty("--v", l);
+      $("fillSatPill").style.setProperty("--hue", h);
+      const satFill = $("fillSatPill").querySelector(".fill");
+      if (satFill) satFill.style.background = `hsl(${h}, 100%, 50%)`;
+      const hueFill = $("fillHuePill").querySelector(".fill");
+      if (hueFill) hueFill.style.background = `hsl(${h}, 100%, 50%)`;
     };
     const updateFillOutputs = () => {
       const pairs = [
@@ -190,26 +331,28 @@
       wrap.tabIndex = 0;
     };
     const populateFillSelects = () => {
-      const col = $("fillColour"), fx = $("fillFx");
-      const cv = col.value || "0", fv = fx.value || "0";
-      col.replaceChildren(); fx.replaceChildren();
-      FILL_COLOUR_KEYS.forEach((k, i) => {
-        const o = document.createElement("option"); o.value = String(i); o.dataset.i = k; o.textContent = tr(k); col.appendChild(o);
-      });
+      const fx = $("fillFx");
+      const fv = fx.value || "0";
+      fx.replaceChildren();
       FILL_FX_KEYS.forEach((k, i) => {
         const o = document.createElement("option"); o.value = String(i); o.dataset.i = k; o.textContent = tr(k); fx.appendChild(o);
       });
-      col.value = cv; fx.value = fv;
-      [["fillFaceOperator",0],["fillFaceTalent",1],["fillFaceBoth",2],["fillFaceOff",3]].forEach(([k,v]) => {
-        const o = $("fillFaces")?.querySelector('option[value="'+v+'"]'); if (o) o.textContent = tr(k);
-      });
+      fx.value = fv;
       syncFillModeUi();
     };
     const applyFillState = d => {
       if (d.fillBrightness != null) $("fillBrightness").value = d.fillBrightness;
-      if (d.fillFaces != null) $("fillFaces").value = String(d.fillFaces);
+      if (d.fillFaces != null) setFillFaceMask(d.fillFaces);
       if (d.fillMode != null) $("fillMode").value = String(d.fillMode);
-      if (d.fillColour != null) $("fillColour").value = String(d.fillColour);
+      if (d.fillRgbR != null && d.fillRgbG != null && d.fillRgbB != null) {
+        setFillRgb(+d.fillRgbR, +d.fillRgbG, +d.fillRgbB);
+      } else if (d.fillColour != null) {
+        const presetRgb = [
+          [255,255,255],[255,180,80],[255,0,0],[255,96,0],[255,220,0],
+          [0,255,0],[0,220,255],[0,64,255],[255,0,220]
+        ][+d.fillColour % 9] || [255,255,255];
+        setFillRgb(presetRgb[0], presetRgb[1], presetRgb[2]);
+      }
       if (d.fillFx != null) $("fillFx").value = String(d.fillFx);
       if (d.fillFxSpeed != null) $("fillFxSpeed").value = d.fillFxSpeed;
       syncFillModeUi(); updateFillOutputs();
@@ -240,15 +383,49 @@
         .then(r => r.text().then(t => feedback(b, r.ok ? tr("saved") : (t || tr("failed")), r.ok ? 4000 : 5000)))
         .catch(() => feedback(b, tr("failed"))).finally(() => { b.disabled = false; });
     };
+    const bindHuePill = wrap => {
+      const input = wrap.querySelector("input[type=range]");
+      let dragging = false;
+      const setFromY = y => {
+        const r = wrap.getBoundingClientRect(),
+          t = Math.min(1, Math.max(0, 1 - (y - r.top) / r.height)),
+          v = Math.round(t * 360);
+        if (+input.value !== v) {
+          input.value = v;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      };
+      wrap.addEventListener("pointerdown", e => { dragging = true; wrap.setPointerCapture(e.pointerId); setFromY(e.clientY); });
+      wrap.addEventListener("pointermove", e => { if (dragging) setFromY(e.clientY); });
+      const end = () => { dragging = false; };
+      wrap.addEventListener("pointerup", end);
+      wrap.addEventListener("pointercancel", end);
+      wrap.tabIndex = 0;
+    };
     bindBrightPill($("fillBrightPill"));
     bindBrightPill($("fillFxSpeedPill"));
+    bindHuePill($("fillHuePill"));
+    bindBrightPill($("fillSatPill"));
+    bindBrightPill($("fillLightPill"));
     $("fillForm").oninput = e => {
-      if (fillRangeIds.includes(e.target.id)) {
+      if (fillHslRangeIds.includes(e.target.id)) {
+        updateColourUi();
+        schedulePreview();
+      } else if (fillRangeIds.includes(e.target.id)) {
         updateFillOutputs();
         schedulePreview();
       }
     };
-    ["fillFaces", "fillMode", "fillColour", "fillFx"].forEach(id => {
+    const toggleFillFace = which => {
+      const opBtn = $("fillFaceOp"), talBtn = $("fillFaceTalentBtn");
+      const opOn = which === "op" ? !opBtn.classList.contains("on") : opBtn.classList.contains("on");
+      const talOn = which === "tal" ? !talBtn.classList.contains("on") : talBtn.classList.contains("on");
+      setFillFaceMask(faceMaskFromToggles(opOn, talOn));
+      previewFill();
+    };
+    $("fillFaceOp").onclick = e => { e.preventDefault(); toggleFillFace("op"); };
+    $("fillFaceTalentBtn").onclick = e => { e.preventDefault(); toggleFillFace("tal"); };
+    ["fillMode", "fillFx"].forEach(id => {
       const el = $(id);
       if (!el) return;
       el.addEventListener("change", () => { syncFillModeUi(); previewFill(); });
@@ -259,7 +436,9 @@
     $("themeToggle").onclick = () => applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
     applyTheme(localStorage.getItem(THEME_KEY) || "dark");
     $("language").value = localStorage.getItem("tallighty-lang") || "en";
+    syncFillFaceToggles();
     translate();
+    updateColourUi();
     updateFillOutputs();
     fetch("/fill-state", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => { if (d) applyFillState(d); }).catch(() => {});
 </script>
