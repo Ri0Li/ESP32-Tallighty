@@ -34,10 +34,11 @@
       <input type="hidden" name="fill_faces" id="fillFaces" value="2">
       <section class="block glass" id="fillFacesBlock">
         <h2 data-i="fillFaces">Faces</h2>
-        <div class="fill-faces-layout">
-          <div class="fill-face-side">
-            <p class="face-title" data-i="cameraFace">Operator</p>
-            <div class="face-pills face-pills-solo">
+        <div class="fill-faces-grid" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Faces">
+          <p class="face-title" data-i="cameraFace">Operator</p>
+          <p class="face-title" data-i="talentFace">Talent</p>
+          <div class="fill-face-unit">
+            <div class="fill-bright-pills">
               <div class="pill" id="fillBrightPillOp" style="--v:100">
                 <div class="fill"></div>
                 <span class="cap" id="fillBrightOpLabel" data-i="fillBrightness">Brightness</span>
@@ -46,18 +47,12 @@
                 <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightOpLabel">
               </div>
             </div>
-          </div>
-          <div class="cc fill-faces" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Faces">
             <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
               <span class="lbl" data-i="cameraFace">Operator</span>
             </button>
-            <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
-              <span class="lbl" data-i="talentFace">Talent</span>
-            </button>
           </div>
-          <div class="fill-face-side">
-            <p class="face-title" data-i="talentFace">Talent</p>
-            <div class="face-pills face-pills-solo">
+          <div class="fill-face-unit">
+            <div class="fill-bright-pills">
               <div class="pill" id="fillBrightPillTal" style="--v:100">
                 <div class="fill"></div>
                 <span class="cap" id="fillBrightTalLabel" data-i="fillBrightness">Brightness</span>
@@ -66,16 +61,16 @@
                 <input id="fillBrightnessTal" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightTalLabel">
               </div>
             </div>
+            <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
+              <span class="lbl" data-i="talentFace">Talent</span>
+            </button>
           </div>
         </div>
       </section>
 
-      <section class="block glass" id="fillSection">
-        <h2 data-i="fillTitle">Fill light</h2>
-        <div class="row2">
-          <div class="field"><label for="fillMode" data-i="fillMode">Mode</label><select id="fillMode" name="fill_mode"><option value="0" data-i="fillModeColour">Colour</option><option value="1" data-i="fillModeFx">FX</option></select></div>
-          <div class="field" id="fillFxField" hidden><label for="fillFx" data-i="fillFx">Effect</label><select id="fillFx" name="fill_fx"></select></div>
-        </div>
+      <section class="block glass" id="fillModeSection">
+        <h2 data-i="fillMode">Mode</h2>
+        <div class="field"><select id="fillMode" name="fill_mode" data-aria="fillMode"><option value="0" data-i="fillModeColour">Colour</option><option value="1" data-i="fillModeFx">FX</option></select></div>
       </section>
 
       <section class="block glass" id="fillColourSection">
@@ -118,20 +113,17 @@
         </div>
       </section>
 
-      <section class="bright glass" id="fillFxLevelsSection" aria-label="Fill levels" hidden>
-        <div class="bright-head">
-          <span data-i="fillFxSpeed">FX speed</span>
-        </div>
-        <div class="bright-faces bright-faces--solo" id="fillLevelsFaces">
-          <p class="face-title" id="fillFxSpeedTitle" data-i="fillFxSpeed">FX speed</p>
-          <div class="face-pills" id="fillFxSpeedPills">
-            <div class="pill" id="fillFxSpeedPill" style="--v:50">
-              <div class="fill"></div>
-              <span class="cap" id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span>
-              <output id="fillFxSpeedValue">50%</output>
-              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11,15H13V9H11V15M9,9H7V15H9V9M15,9V15H17V9H15Z"/></svg></span>
-              <input id="fillFxSpeed" name="fill_fx_speed" type="range" min="0" max="100" value="50" aria-labelledby="fillFxSpeedLabel">
-            </div>
+      <section class="block glass" id="fillFxSection" hidden>
+        <h2 data-i="fillFx">Effect</h2>
+        <div class="field"><label for="fillFx" data-i="fillFx">Effect</label><select id="fillFx" name="fill_fx"></select></div>
+        <p class="face-title" id="fillFxSpeedTitle" data-i="fillFxSpeed">FX speed</p>
+        <div class="fill-fx-speed">
+          <div class="pill" id="fillFxSpeedPill" style="--v:50">
+            <div class="fill"></div>
+            <span class="cap" id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span>
+            <output id="fillFxSpeedValue">50%</output>
+            <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11,15H13V9H11V15M9,9H7V15H9V9M15,9V15H17V9H15Z"/></svg></span>
+            <input id="fillFxSpeed" name="fill_fx_speed" type="range" min="0" max="100" value="50" aria-labelledby="fillFxSpeedLabel">
           </div>
         </div>
       </section>
@@ -179,7 +171,7 @@
         fillPortalHintShort: "（同一熱點名稱與密碼）",
         fillTitle: "補光燈", fillLevelsTitle: "調校", fillBrightness: "亮度", fillFaces: "面",
         cameraFace: "操作員", talentFace: "人才面",
-        fillFaceOperator: "操作員", fillFaceTalent: "人才", fillFaceBoth: "兩面", fillFaceOff: "關",
+        fillFaceOperator: "操作員", fillFaceTalent: "人才面", fillFaceBoth: "兩面", fillFaceOff: "關",
         fillMode: "模式", fillModeColour: "顏色", fillModeFx: "效果", fillColour: "顏色", fillFx: "效果",
         fillHue: "色調", fillSaturation: "飽和度", fillLightness: "明度", fillColourPreview: "顏色預覽",
         fillFxSpeed: "效果速度",
@@ -284,9 +276,8 @@
     const syncFillModeUi = () => {
       const fx = $("fillMode").value === "1";
       $("fillColourSection").hidden = fx;
-      $("fillFxField").hidden = !fx;
+      $("fillFxSection").hidden = !fx;
       $("fillFx").disabled = !fx;
-      $("fillFxLevelsSection").hidden = !fx;
       const fxSpeed = $("fillFxSpeed");
       if (fxSpeed) fxSpeed.disabled = !fx;
     };
