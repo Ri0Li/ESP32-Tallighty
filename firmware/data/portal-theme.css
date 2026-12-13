@@ -96,7 +96,18 @@ body::before { display: none; }
 }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2); margin-bottom: calc(var(--u) * 3); }
 .brand-logo { display: block; height: calc(var(--u) * 5.5); width: auto; max-width: calc(var(--u) * 42); object-fit: contain; object-position: left center; }
-.top-actions { display: flex; align-items: center; gap: calc(var(--u) * 1.4); flex: 0 0 auto; }
+.top-actions { display: flex; align-items: center; gap: calc(var(--u) * 1.4); flex: 0 0 auto; max-width: min(100%, calc(var(--u) * 72)); flex-wrap: wrap; justify-content: flex-end; }
+.mode-switch {
+  display: inline-flex; align-items: stretch; flex-shrink: 1; min-width: 0;
+  padding: calc(var(--u) * .45); gap: calc(var(--u) * .35); border-radius: 999px;
+}
+.mode-switch-btn {
+  border: 0; margin: 0; background: transparent; color: var(--muted);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; line-height: 1.15;
+  padding: calc(var(--u) * 1.1) calc(var(--u) * 2.2); border-radius: 999px;
+  cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent;
+}
+.mode-switch-btn.on { background: var(--accent); color: #fff; }
 .theme-btn {
   width: var(--ctl); height: var(--ctl); min-height: var(--ctl); padding: 0; border: 0; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer;
@@ -140,6 +151,7 @@ body::before { display: none; }
 .block.on { background: var(--block-on); }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: end; }
 .field { display: grid; gap: calc(var(--u) * .7); min-width: 0; }
+.field[hidden] { display: none !important; }
 .field > label, .lab {
   line-height: 1.25;
   font-size: var(--fs-sm); font-weight: 600; color: var(--muted);
@@ -262,6 +274,10 @@ input::placeholder { color: var(--muted); }
   gap: var(--gap);
   align-items: stretch;
 }
+.bright-faces.bright-faces--solo {
+  grid-template-columns: 1fr;
+  max-width: calc(50% + var(--gap) / 2);
+}
 .bright-faces .face-title {
   margin: 0;
   padding-left: calc(var(--u) * .6);
@@ -351,11 +367,20 @@ input::placeholder { color: var(--muted); }
 .footer a:active { color: var(--accent); }
 .portal-nav { margin: 0; flex: 1; min-width: 0; }
 .portal-nav a { color: var(--accent); text-decoration: none; }
-/* Fill portal: same flip tiles as tally — only column count differs */
-.fill-faces-cc {
+/* Fill portal: `.cc` uses same 4-col grid as tally flip tiles */
+.block > .cc {
+  padding: 0;
+  margin-top: calc(var(--u) * .4);
+}
+.block > .cc .tile { grid-column: span 1; }
+.block > .cc.fill-faces {
   grid-template-columns: 1fr 1fr;
   grid-template-rows: auto;
 }
+#fillSection .row2:has(#fillFxField[hidden]) {
+  grid-template-columns: 1fr;
+}
+#fillForm .acts { grid-template-columns: 1fr; }
 .colour-preview {
   display: flex;
   align-items: center;
@@ -386,9 +411,36 @@ input::placeholder { color: var(--muted); }
   align-items: stretch;
 }
 .colour-sliders .face-title { text-align: center; padding-left: 0; }
-.colour-sliders .face-pills { grid-template-columns: 1fr; }
-.pill.hue-track { background: linear-gradient(to top, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
-.pill.sat-track .fill { background: linear-gradient(to right, #888, hsl(var(--hue, 0), 100%, 50%)); }
-.pill.sat-track { --pill-track: linear-gradient(to top, #888 0%, hsl(var(--hue, 0), 100%, 50%) 100%); background: var(--pill-track); }
-.pill.sat-track .fill { background: hsl(var(--hue, 0), 100%, 50%); opacity: .85; }
-.pill.light-track .fill { background: #fff; }
+.colour-sliders .face-pills { grid-template-columns: 1fr; justify-items: center; }
+.colour-sliders .face-pills .pill {
+  width: 75%;
+  max-width: 100%;
+}
+.pill.hsl-pill {
+  --ring-c: 263.89;
+  background: var(--pill-track);
+}
+.pill.hsl-pill .fill { display: none; }
+.pill-ring {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 68%;
+  max-width: calc(var(--u) * 22);
+  transform: translate(-50%, -50%) rotate(-90deg);
+  pointer-events: none;
+}
+.pill-ring .ring-track,
+.pill-ring .ring-val {
+  fill: none;
+  stroke-width: 7;
+}
+.pill-ring .ring-track { stroke: rgba(120,120,128,.42); }
+.pill-ring .ring-val {
+  stroke-linecap: round;
+  stroke-dasharray: var(--ring-c);
+  stroke-dashoffset: calc(var(--ring-c) * (1 - var(--v) * 0.01));
+}
+.pill.hue-pill .ring-val { stroke: hsl(var(--hue, 0), 100%, 55%); }
+.pill.sat-pill .ring-val { stroke: hsl(var(--hue, 0), calc(var(--v) * 1%), 50%); }
+.pill.light-pill .ring-val { stroke: rgba(255,255,255,.92); }

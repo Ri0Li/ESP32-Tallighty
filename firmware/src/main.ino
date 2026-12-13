@@ -2434,6 +2434,27 @@ void handleDisplayState() {
   result["version"] = FIRMWARE_VERSION;
   result["apPass"] = ap_password;
   result["apSuffix"] = ap_id_suffix;
+  result["fillActive"] = fillLightActive;
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+void handleFillModeEnter() {
+  enterFillLightMode();
+  JsonDocument result;
+  result["ok"] = true;
+  result["fillActive"] = fillLightActive;
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+void handleFillModeExit() {
+  exitFillLightMode();
+  JsonDocument result;
+  result["ok"] = true;
+  result["fillActive"] = fillLightActive;
   String payload;
   serializeJson(result, payload);
   server.send(200, "application/json", payload);
@@ -2902,6 +2923,8 @@ void startConfigWebServer() {
     server.on("/save-display", HTTP_POST, saveDisplaySettings);
     server.on("/preview-fill", HTTP_POST, previewFillSettings);
     server.on("/save-fill", HTTP_POST, saveFillSettings);
+    server.on("/mode/fill/enter", HTTP_POST, handleFillModeEnter);
+    server.on("/mode/fill/exit", HTTP_POST, handleFillModeExit);
     server.on("/reset-rotation", HTTP_POST, resetRotationSettings);
     server.on("/save-wifi", HTTP_POST, saveWiFiSettings);
     server.on("/save-hotspot", HTTP_POST, saveHotspotSettings);

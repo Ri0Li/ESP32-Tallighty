@@ -9,10 +9,15 @@
 <body>
   <div class="shell">
     <h1 class="app-title" data-i="title">Fill light</h1>
-    <p class="hint portal-nav"><a href="/tally" data-i="openTallyPortal">Tally setup →</a> <span data-i="fillPortalHintShort">(same hotspot SSID &amp; password)</span></p>
+
+    <p class="hint portal-nav" hidden data-i="fillPortalHintShort">(same hotspot SSID &amp; password)</p>
     <header class="topbar">
       <div class="brand"><img class="brand-logo" src="data:image/png;base64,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" width="184" height="48" alt="Tally Arbiter"></div>
       <div class="top-actions">
+        <div class="mode-switch glass" role="group" data-aria="portalMode" aria-label="Device mode">
+          <button type="button" class="mode-switch-btn" id="modeTallyTile" data-i="modeTally" data-aria="modeTally" aria-pressed="false">Tally</button>
+          <button type="button" class="mode-switch-btn on" id="modeFillTile" data-i="modeFill" data-aria="modeFill" aria-pressed="true">Fill light</button>
+        </div>
         <button type="button" id="themeToggle" class="theme-btn" data-aria="themeToggle" aria-label="Theme">
           <svg class="icon theme-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg>
           <svg class="icon theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z"/></svg>
@@ -27,13 +32,16 @@
     <form id="fillForm">
       <div class="portal">
       <input type="hidden" name="fill_faces" id="fillFaces" value="2">
-      <section class="cc glass fill-faces-cc" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Faces">
-        <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
-          <span class="lbl" data-i="fillFaceOperator">Operator</span>
-        </button>
-        <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
-          <span class="lbl" data-i="fillFaceTalent">Talent</span>
-        </button>
+      <section class="block glass" id="fillFacesBlock">
+        <h2 data-i="fillFaces">Faces</h2>
+        <div class="cc fill-faces" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Faces">
+          <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
+            <span class="lbl" data-i="cameraFace">Operator</span>
+          </button>
+          <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
+            <span class="lbl" data-i="talentFace">Talent</span>
+          </button>
+        </div>
       </section>
 
       <section class="block glass" id="fillSection">
@@ -53,29 +61,29 @@
           <div id="fillColourSwatch" class="colour-swatch" role="img" data-i="fillColourPreview" aria-label="Colour preview"></div>
           <p class="colour-rgb" id="fillColourRgb" aria-live="polite">RGB 255 · 255 · 255</p>
         </div>
-        <div class="colour-sliders bright-faces">
+        <div class="colour-sliders">
           <p class="face-title" data-i="fillHue">Hue</p>
           <p class="face-title" data-i="fillSaturation">Saturation</p>
           <p class="face-title" data-i="fillLightness">Lightness</p>
           <div class="face-pills">
-            <div class="pill hue-track" id="fillHuePill" style="--v:0">
-              <div class="fill"></div>
+            <div class="pill hsl-pill hue-pill" id="fillHuePill" style="--v:0;--hue:0">
+              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
               <span class="cap" id="fillHueLabel" data-i="fillHue">Hue</span>
               <output id="fillHueValue">0°</output>
               <input id="fillHue" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
             </div>
           </div>
           <div class="face-pills">
-            <div class="pill sat-track" id="fillSatPill" style="--v:0;--hue:0">
-              <div class="fill"></div>
+            <div class="pill hsl-pill sat-pill" id="fillSatPill" style="--v:0;--hue:0">
+              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
               <span class="cap" id="fillSatLabel" data-i="fillSaturation">Saturation</span>
               <output id="fillSatValue">0%</output>
               <input id="fillSat" type="range" min="0" max="100" value="0" aria-labelledby="fillSatLabel">
             </div>
           </div>
           <div class="face-pills">
-            <div class="pill light-track" id="fillLightPill" style="--v:100">
-              <div class="fill"></div>
+            <div class="pill hsl-pill light-pill" id="fillLightPill" style="--v:100;--hue:0">
+              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
               <span class="cap" id="fillLightLabel" data-i="fillLightness">Lightness</span>
               <output id="fillLightValue">100%</output>
               <input id="fillLight" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
@@ -88,9 +96,9 @@
         <div class="bright-head">
           <span data-i="fillLevelsTitle">Levels</span>
         </div>
-        <div class="bright-faces">
+        <div class="bright-faces" id="fillLevelsFaces">
           <p class="face-title" data-i="fillBrightness">Brightness</p>
-          <p class="face-title" data-i="fillFxSpeed">FX speed</p>
+          <p class="face-title" id="fillFxSpeedTitle" data-i="fillFxSpeed" hidden>FX speed</p>
           <div class="face-pills">
             <div class="pill" id="fillBrightPill" style="--v:100">
               <div class="fill"></div>
@@ -100,7 +108,7 @@
               <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightLabel">
             </div>
           </div>
-          <div class="face-pills">
+          <div class="face-pills" id="fillFxSpeedPills" hidden>
             <div class="pill" id="fillFxSpeedPill" style="--v:50">
               <div class="fill"></div>
               <span class="cap" id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span>
@@ -130,9 +138,10 @@
     const T = {
       en: {
         title: "Fill light setup", language: "Language", themeToggle: "Theme",
-        openTallyPortal: "Tally setup →",
+        portalModeTitle: "Device mode", modeTally: "Tally", modeFill: "Fill light",
         fillPortalHintShort: "(same hotspot SSID & password)",
         fillTitle: "Fill light", fillLevelsTitle: "Levels", fillBrightness: "Brightness", fillFaces: "Faces",
+        cameraFace: "Operator", talentFace: "Talent",
         fillFaceOperator: "Operator", fillFaceTalent: "Talent", fillFaceBoth: "Both", fillFaceOff: "Off",
         fillMode: "Mode", fillModeColour: "Colour", fillModeFx: "FX", fillColour: "Colour", fillFx: "Effect",
         fillHue: "Hue", fillSaturation: "Saturation", fillLightness: "Lightness", fillColourPreview: "Colour preview",
@@ -150,9 +159,10 @@
       },
       zh: {
         title: "補光燈設定", language: "語言", themeToggle: "主題",
-        openTallyPortal: "Tally 設定 →",
+        portalModeTitle: "裝置模式", modeTally: "Tally", modeFill: "補光燈",
         fillPortalHintShort: "（同一熱點名稱與密碼）",
         fillTitle: "補光燈", fillLevelsTitle: "調校", fillBrightness: "亮度", fillFaces: "面",
+        cameraFace: "操作員", talentFace: "人才面",
         fillFaceOperator: "操作員", fillFaceTalent: "人才", fillFaceBoth: "兩面", fillFaceOff: "關",
         fillMode: "模式", fillModeColour: "顏色", fillModeFx: "效果", fillColour: "顏色", fillFx: "效果",
         fillHue: "色調", fillSaturation: "飽和度", fillLightness: "明度", fillColourPreview: "顏色預覽",
@@ -260,6 +270,11 @@
       $("fillColourSection").hidden = fx;
       $("fillFxField").hidden = !fx;
       $("fillFx").disabled = !fx;
+      $("fillFxSpeedTitle").hidden = !fx;
+      $("fillFxSpeedPills").hidden = !fx;
+      $("fillLevelsFaces")?.classList.toggle("bright-faces--solo", !fx);
+      const fxSpeed = $("fillFxSpeed");
+      if (fxSpeed) fxSpeed.disabled = !fx;
     };
     const setFillRgb = (r, g, b, fromHsl = false) => {
       $("fillRgbR").value = r; $("fillRgbG").value = g; $("fillRgbB").value = b;
@@ -282,11 +297,32 @@
       $("fillHuePill").style.setProperty("--v", (h / 360 * 100).toFixed(1));
       $("fillSatPill").style.setProperty("--v", s);
       $("fillLightPill").style.setProperty("--v", l);
+      $("fillHuePill").style.setProperty("--hue", h);
       $("fillSatPill").style.setProperty("--hue", h);
-      const satFill = $("fillSatPill").querySelector(".fill");
-      if (satFill) satFill.style.background = `hsl(${h}, 100%, 50%)`;
-      const hueFill = $("fillHuePill").querySelector(".fill");
-      if (hueFill) hueFill.style.background = `hsl(${h}, 100%, 50%)`;
+      $("fillLightPill").style.setProperty("--hue", h);
+    };
+    const setPortalModeUi = fillActive => {
+      $("modeFillTile")?.classList.toggle("on", fillActive);
+      $("modeTallyTile")?.classList.toggle("on", !fillActive);
+      $("modeFillTile")?.setAttribute("aria-pressed", fillActive ? "true" : "false");
+      $("modeTallyTile")?.setAttribute("aria-pressed", fillActive ? "false" : "true");
+    };
+    const portalModeBusy = { tally: false, fill: false };
+    const switchPortalMode = async target => {
+      if (portalModeBusy[target]) return;
+      const toFill = target === "fill";
+      if (toFill && $("modeFillTile")?.classList.contains("on")) return;
+      if (!toFill && $("modeTallyTile")?.classList.contains("on")) return;
+      portalModeBusy[target] = true;
+      const path = toFill ? "/mode/fill/enter" : "/mode/fill/exit";
+      const dest = toFill ? "/fill" : "/";
+      try {
+        const r = await fetch(path, { method: "POST" });
+        if (!r.ok) return;
+        const d = await r.json().catch(() => null);
+        if (d && d.fillActive != null) setPortalModeUi(!!d.fillActive);
+        location.assign(dest);
+      } catch (e) {} finally { portalModeBusy[target] = false; }
     };
     const updateFillOutputs = () => {
       const pairs = [
@@ -428,6 +464,8 @@
     };
     $("fillFaceOp").onclick = e => { e.preventDefault(); toggleFillFace("op"); };
     $("fillFaceTalentBtn").onclick = e => { e.preventDefault(); toggleFillFace("tal"); };
+    $("modeTallyTile").onclick = e => { e.preventDefault(); switchPortalMode("tally"); };
+    $("modeFillTile").onclick = e => { e.preventDefault(); switchPortalMode("fill"); };
     ["fillMode", "fillFx"].forEach(id => {
       const el = $(id);
       if (!el) return;
@@ -460,7 +498,11 @@
     translate();
     updateColourUi();
     updateFillOutputs();
-    fetch("/fill-state", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => { if (d) applyFillState(d); }).catch(() => {});
+    setPortalModeUi(true);
+    fetch("/fill-state", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => {
+      if (!d) return;
+      applyFillState(d);
+    }).catch(() => {});
 </script>
 </body>
 </html>

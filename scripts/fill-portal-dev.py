@@ -21,7 +21,7 @@ STATE = {
     "fillRgbB": 255,
     "fillFx": 0,
     "fillFxSpeed": 50,
-    "fillActive": False,
+    "fillActive": True,
     "version": "dev",
     "apSuffix": "dev",
 }
@@ -80,6 +80,15 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length).decode("utf-8", errors="replace")
+        if path in ("/mode/fill/enter", "/mode/fill/exit"):
+            STATE["fillActive"] = path == "/mode/fill/enter"
+            payload = json.dumps({"fillActive": STATE["fillActive"]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if path in ("/preview-fill", "/save-fill"):
             try:
                 apply_form(body)
