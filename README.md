@@ -93,6 +93,80 @@ pio run -e esp32-c3-devkitm-1 -t uploadfs
 
 `uploadfs` is required once, or again after changing [`firmware/data/index.html`](firmware/data/index.html).
 
+Normal `upload` / Wi‑Fi OTA does **not** clear saved settings (Wi‑Fi, server, camera, hotspot password, and so on). Those live in the NVS partition.
+
+#### Flash with config (CLI)
+
+Clone settings from a portal **Export** (`tallighty-config-XXXXXX.json`) without opening the setup UI on each unit. On boot, after LittleFS mounts, firmware reads **`/import-config.json`** once, applies the same rules as portal **Upload** (`POST /config/import`), then deletes the file. On failure it writes `/import-config.failed` with a short error (serial log too).
+
+1. Copy your export into the LittleFS source tree:
+
+```bash
+cp /path/to/tallighty-config-XXXXXX.json firmware/data/import-config.json
+```
+
+2. Flash app + filesystem (first time, or after firmware changes):
+
+**ESP32-C3 SuperMini**
+
+```bash
+cd firmware
+pio run -c platformio.c3-mini.ini -e c3-mini -t upload
+pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
+```
+
+**Seeed XIAO ESP32-C3**
+
+```bash
+cd firmware
+pio run -e esp32-c3-devkitm-1 -t upload
+pio run -e esp32-c3-devkitm-1 -t uploadfs
+```
+
+If the app is already up to date and you only need to push settings, **`uploadfs` alone** is enough.
+
+3. Unplug/replug or reset. Watch serial at 115200 for `[boot] applied /import-config.json (one-shot)`. The unit should join Wi‑Fi and use the imported server/display settings.
+
+Remove `firmware/data/import-config.json` from your working tree when finished so passwords are not committed (it is gitignored). Helper script:
+
+```bash
+chmod +x scripts/flash-with-config.sh   # once
+./scripts/flash-with-config.sh /path/to/tallighty-config-XXXXXX.json
+# Seeed XIAO: ./scripts/flash-with-config.sh -e xiao /path/to/config.json
+# Config only: ./scripts/flash-with-config.sh --fs-only /path/to/config.json
+```
+
+#### Wipe device settings (USB)
+
+**Erase NVS only** (keeps firmware and LittleFS UI). Use PlatformIO’s Python (not `pio pkg exec esptool.py`, which can miss deps):
+
+```bash
+cd firmware
+~/.platformio/penv/bin/python -m esptool --chip esp32c3 erase-region 0x9000 0x5000
+```
+
+**Erase entire flash** (then reflash app + filesystem):
+
+**ESP32-C3 SuperMini**
+
+```bash
+cd firmware
+pio run -c platformio.c3-mini.ini -e c3-mini -t erase
+pio run -c platformio.c3-mini.ini -e c3-mini -t upload
+pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
+```
+
+**Seeed XIAO ESP32-C3**
+
+```bash
+cd firmware
+pio run -e esp32-c3-devkitm-1 -t erase
+pio run -e esp32-c3-devkitm-1 -t upload
+pio run -e esp32-c3-devkitm-1 -t uploadfs
+```
+
+After a wipe, hotspot password returns to the default `tsXXXXXX`. The SoftAP name `Tallighty-Setup-XXXXXX` is derived from the chip MAC and does not change. On-device factory reset (hold **UP** + **DOWN**) clears the same settings without USB.
+
 #### Wi‑Fi OTA (captive / setup portal)
 
 Build `firmware.bin` / `littlefs.bin` yourself (above). With the device on Wi‑Fi (or the setup hotspot), open the portal (`http://192.168.4.1` or the device LAN IP). In **Firmware**:

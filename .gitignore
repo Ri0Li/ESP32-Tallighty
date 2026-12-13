@@ -42,6 +42,10 @@ secrets.yaml
 .env
 *.env
 
+# Staged CLI config import (Wi‑Fi passwords, etc.)
+firmware/data/import-config.json
+tallighty-config*.json
+
 .pio
 .pio-*
 .vscode
