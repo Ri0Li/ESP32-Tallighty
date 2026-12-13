@@ -289,6 +289,9 @@
       $("fillSatValue").textContent = s + "%";
       $("fillLightValue").textContent = l + "%";
     };
+    const isLocalPortal = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    const portalModeDest = fill =>
+      isLocalPortal() ? (fill ? "/fill.html" : "/index.html") : (fill ? "/fill" : "/");
     const setPortalModeUi = fillActive => {
       $("modeFillTile")?.classList.toggle("on", fillActive);
       $("modeTallyTile")?.classList.toggle("on", !fillActive);
@@ -303,14 +306,18 @@
       if (!toFill && $("modeTallyTile")?.classList.contains("on")) return;
       portalModeBusy[target] = true;
       const path = toFill ? "/mode/fill/enter" : "/mode/fill/exit";
-      const dest = toFill ? "/fill" : "/";
+      const dest = portalModeDest(toFill);
       try {
         const r = await fetch(path, { method: "POST" });
-        if (!r.ok) return;
-        const d = await r.json().catch(() => null);
-        if (d && d.fillActive != null) setPortalModeUi(!!d.fillActive);
-        location.assign(dest);
-      } catch (e) {} finally { portalModeBusy[target] = false; }
+        if (r.ok) {
+          const d = await r.json().catch(() => null);
+          if (d && d.fillActive != null) setPortalModeUi(!!d.fillActive);
+          location.assign(dest);
+          return;
+        }
+      } catch (e) {}
+      if (isLocalPortal()) location.assign(dest);
+      portalModeBusy[target] = false;
     };
     const updateFillOutputs = () => {
       const pairs = [
