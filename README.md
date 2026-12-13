@@ -9,7 +9,7 @@ ESP32 Tallighty is a wireless tally light for live production. It connects to [T
 - On-device menu with three buttons
 - Captive-portal setup for Wi‑Fi and server settings
 - Wi‑Fi OTA for firmware and LittleFS (setup UI) from the captive portal
-- Browser USB flasher at [tallighty.rioli.app](https://tallighty.rioli.app) (bins are built locally, then published)
+- Browser USB flasher at [tallighty.rioli.app](https://tallighty.rioli.app) ([Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) rebuilds SuperMini bins on push; you can still build bins locally for OTA)
 - Swap camera / talent screen sides to match your rig (menu follows the operator side)
 
 ## To Get Started
@@ -98,7 +98,7 @@ pio run -e esp32-c3-devkitm-1 -t uploadfs
 
 #### Flash over USB (browser)
 
-Build the bins locally (above), then open **[tallighty.rioli.app](https://tallighty.rioli.app)** in **Chrome / Edge**, connect the ESP32-C3 by USB, and **Install**.
+Open **[tallighty.rioli.app](https://tallighty.rioli.app)** in **Chrome / Edge**, connect the ESP32-C3 by USB, and **Install**. The site is updated automatically when `firmware/` or `web-flasher/` changes land on your production branch via **Cloudflare Workers Builds** (Git-connected Worker `tallighty-flasher`). Connect this repository in the Cloudflare dashboard, set the build root to **`web-flasher`**, build command **`npm run build`**, and deploy command **`npx wrangler deploy`**. See [`web-flasher/README.md`](web-flasher/README.md) for details. Local alternative: build bins, then `cd web-flasher && npm run deploy`.
 
 #### Wi‑Fi OTA (captive / setup portal)
 

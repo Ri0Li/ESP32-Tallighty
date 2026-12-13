@@ -4,8 +4,9 @@
   "routes": [
     { "pattern": "tallighty.rioli.app", "custom_domain": true }
   ],
+  // Produced by `npm run build` (Workers Builds) or `npm run stage` (local CLI deploy).
+  // Workers Builds settings (build command, root directory) live in the Cloudflare dashboard, not here.
   "assets": {
-    // Staged by scripts/deploy.sh so gitignored *.bin are still published.
     "directory": "./.deploy"
   }
 }
