@@ -9,7 +9,7 @@ ESP32 Tallighty is a wireless tally light for live production. It connects to [T
 - On-device menu with three buttons
 - Captive-portal setup for Wi‑Fi and server settings
 - Wi‑Fi OTA for firmware and LittleFS (setup UI) from the captive portal
-- Browser USB flasher ([ESP Web Tools](https://esphome.github.io/esp-web-tools/)) in [`web-flasher`](web-flasher)
+- Browser USB flasher at [tallighty.rioli.app](https://tallighty.rioli.app) (bins are built locally, then published)
 - Swap camera / talent screen sides to match your rig (menu follows the operator side)
 
 ## To Get Started
@@ -98,38 +98,11 @@ pio run -e esp32-c3-devkitm-1 -t uploadfs
 
 #### Flash over USB (browser)
 
-1. Build both bins (above).
-2. Copy artifacts into the flasher:
-
-```bash
-cd firmware
-python3 scripts/prepare_web_flasher.py
-```
-
-3. Serve or deploy [`web-flasher`](web-flasher) (HTTPS or localhost), open the page in **Chrome / Edge**, connect USB, click **Install**.
-
-Local test:
-
-```bash
-cd web-flasher
-npm install
-npx wrangler dev
-```
-
-Deploy to Cloudflare Workers (static assets):
-
-```bash
-cd web-flasher
-npm install
-npx wrangler login    # once
-npx wrangler deploy
-```
-
-Result: `https://tallighty-flasher.<your-subdomain>.workers.dev` (custom domain optional in the Cloudflare dashboard).
+Build the bins locally (above), then open **[tallighty.rioli.app](https://tallighty.rioli.app)** in **Chrome / Edge**, connect the ESP32-C3 by USB, and **Install**.
 
 #### Wi‑Fi OTA (captive / setup portal)
 
-With the device on Wi‑Fi (or the setup hotspot), open the portal (`http://192.168.4.1` or the device LAN IP). In **Firmware**:
+Build `firmware.bin` / `littlefs.bin` yourself (above). With the device on Wi‑Fi (or the setup hotspot), open the portal (`http://192.168.4.1` or the device LAN IP). In **Firmware**:
 
 - Upload `firmware.bin` → **Update firmware**
 - Upload `littlefs.bin` → **Update UI**

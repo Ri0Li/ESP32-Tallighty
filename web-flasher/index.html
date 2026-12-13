@@ -120,6 +120,7 @@ body {
 .hint { margin: 0; font-size: var(--fs-sm); line-height: 1.35; color: var(--muted); }
 .install-wrap {
   display: grid; gap: var(--gap); justify-items: stretch;
+  margin-top: calc(var(--u) * 3);
 }
 esp-web-install-button {
   display: block; width: 100%;
@@ -164,7 +165,7 @@ esp-web-install-button::part(button) {
 
     <p class="lead" data-i="lead">Flash firmware and setup UI over USB.</p>
 
-    <section class="block glass install-wrap" style="margin-top: calc(var(--u) * 3)">
+    <section class="block glass install-wrap">
       <h2 data-i="installTitle">USB Install</h2>
       <p class="hint" data-i="installHint">Use Chrome or Edge. Connect the ESP32-C3 by USB, then Install. Erase writes firmware and LittleFS together.</p>
       <esp-web-install-button manifest="./manifest.json"></esp-web-install-button>
