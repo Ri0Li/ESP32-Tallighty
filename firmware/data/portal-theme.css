@@ -408,25 +408,36 @@ input::placeholder { color: var(--muted); }
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+#fillForm .hsl-rows,
+#fillForm > .portal > .block > .hsl-row {
+  width: 100%;
+}
 #fillColourSection .hsl-rows {
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 2.4);
 }
-#fillColourSection .hsl-row { display: flex; flex-direction: column; gap: calc(var(--u) * 1); }
-#fillColourSection .hsl-meta {
+#fillForm .hsl-row {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1);
+  width: 100%;
+}
+#fillForm .hsl-meta {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  width: 100%;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
 }
-#fillColourSection .hsl-meta output {
-  margin: 0;
+#fillForm .hsl-meta output {
+  margin: 0 0 0 auto;
   color: var(--text);
   font-size: var(--fs);
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 #fillForm .hsl-line {
   --hsl-track: var(--pill-track);

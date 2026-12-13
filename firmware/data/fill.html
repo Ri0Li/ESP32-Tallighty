@@ -305,9 +305,6 @@
       $("fillRed").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(0,${g},${b}), rgb(255,${g},${b}))`);
       $("fillGreen").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(${r},0,${b}), rgb(${r},255,${b}))`);
       $("fillBlue").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(${r},${g},0), rgb(${r},${g},255))`);
-      const level = `linear-gradient(to right, #000, ${css})`;
-      $("fillBrightness").style.setProperty("--hsl-track", level);
-      $("fillFxSpeed").style.setProperty("--hsl-track", level);
     };
     const isLocalPortal = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     const portalModeDest = fill =>
