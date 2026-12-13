@@ -56,6 +56,9 @@ bool captivePortalActive = false;
 bool configWebServerActive = false;
 bool hotspotUserDenied = false;
 bool apManualHold = false;
+// Fill-exit can keep SoftAP up through the radio handoff. The portal does not request that exit.
+bool portalSessionHold = false;
+unsigned long fillExitStaAtMs = 0;
 unsigned long portalLastStartAttemptMs = 0;
 const unsigned long PORTAL_START_RETRY_MS = 5000;
 
@@ -771,50 +774,68 @@ void enterFillLightMode() {
   fillLightActive = true;
   stopWebSocketClient();
   apManualHold = false;
+  portalSessionHold = false;
+  fillExitStaAtMs = 0;
   portalBrightnessTestActive = false;
   portalFillPreviewActive = false;
   socketConnected = false;
   isProgram = false;
   isPreview = false;
-  WiFi.disconnect(true, false);
   wifiPhase = WIFI_PHASE_OFF;
   setHotspotUserDenied(false, "fill mode AP");
   startConfigWebServer();
   if (captivePortalActive) {
-    stopHotspotHardware();
+    // Already on the setup AP (header switch). Drop STA only — do not restart SoftAP.
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(false, false);
+    Serial.println("[fill] enter (portal stays up)");
+    return;
   }
+  WiFi.disconnect(true, false);
   startCaptivePortal();
   Serial.println("[fill] enter (SoftAP on, fill portal)");
 }
 
-void exitFillLightMode() {
+void exitFillLightMode(bool keepPortalForClient) {
   if (!fillLightActive) return;
   persistFillLightSettings();
   fillLightActive = false;
   portalFillPreviewActive = false;
-  stopHotspotHardware();
+  const bool keepPortal = keepPortalForClient && captivePortalActive;
+  if (!keepPortal) {
+    stopHotspotHardware();
+  }
   applyDisplaySettings();
-  WiFi.mode(WIFI_STA);
   wifiPhase = WIFI_PHASE_OFF;
   wifiConnectCycleFailed = false;
   socketConnectCycleFailed = false;
   socketStatusDeadlineMs = 0;
   linkDropSinceMs = 0;
-  wifiLastRetryMs = 0;
-  portalLastStartAttemptMs = millis() - PORTAL_START_RETRY_MS;
+  if (keepPortal) {
+    // Answer the browser first. STA join (AP→AP+STA) is deferred so this
+    // request is not the one that restarts the radio under the phone.
+    portalSessionHold = true;
+    wifiLastRetryMs = millis();
+    fillExitStaAtMs = wifi_ssid.length() > 0 ? millis() + 300 : 0;
+  } else {
+    WiFi.mode(WIFI_STA);
+    wifiLastRetryMs = 0;
+    portalLastStartAttemptMs = millis() - PORTAL_START_RETRY_MS;
+    fillExitStaAtMs = 0;
+  }
   configureWebSocket();
   startConfigWebServer();
-  if (wifi_ssid.length() > 0) {
+  if (!keepPortal && wifi_ssid.length() > 0) {
     startWiFiConnect();
   }
   updateStatusUi();
   syncSoftApPolicy();
-  Serial.println("[fill] exit (radio restore)");
+  Serial.println(keepPortal ? "[fill] exit (portal stays up)" : "[fill] exit (radio restore)");
 }
 
 void toggleFillLightMode() {
   if (fillLightActive) {
-    exitFillLightMode();
+    exitFillLightMode(false);
   } else {
     enterFillLightMode();
   }
@@ -1196,7 +1217,7 @@ bool statusRequiresSoftAp() {
 }
 
 bool softApDesired() {
-  if (fillLightActive) return true;
+  if (fillLightActive || portalSessionHold) return true;
   // Setup / fault statuses always need the portal. Clear sticky denial from
   // finish-config or button-off so the device cannot be stranded with red UI
   // and SoftAP permanently off.
@@ -1282,7 +1303,9 @@ void updateStatusUi() {
         applyDisplaySettings();
       }
       if (statusUi != STATUS_TALLY) {
-        apManualHold = false;
+        // Portal mode switch asked to keep the phone on the AP once tally is up.
+        apManualHold = portalSessionHold;
+        portalSessionHold = false;
       }
       setHotspotUserDenied(false, "fully OK / tally");
       statusUi = STATUS_TALLY;
@@ -1959,6 +1982,8 @@ void stopHotspotHardware() {
 void stopHotspot() {
   setHotspotUserDenied(true, "button off");
   apManualHold = false;
+  portalSessionHold = false;
+  fillExitStaAtMs = 0;
   stopHotspotHardware();
 }
 
@@ -2304,6 +2329,8 @@ void finishConfiguration() {
   Serial.printf("[hotspot] finish-config stationConnected=%d\n", stationConnected ? 1 : 0);
   setHotspotUserDenied(stationConnected, "finish-config");
   apManualHold = false;
+  portalSessionHold = false;
+  fillExitStaAtMs = 0;
   stopHotspotHardware();
 }
 
@@ -2441,23 +2468,12 @@ void handleDisplayState() {
 }
 
 void handleFillModeEnter() {
-  enterFillLightMode();
-  JsonDocument result;
-  result["ok"] = true;
-  result["fillActive"] = fillLightActive;
-  String payload;
-  serializeJson(result, payload);
-  server.send(200, "application/json", payload);
+  // Portal must not switch Fill/Tally. Hold SET still calls toggleFillLightMode().
+  server.send(403, "text/plain", "Use the SET button to change mode.");
 }
 
 void handleFillModeExit() {
-  exitFillLightMode();
-  JsonDocument result;
-  result["ok"] = true;
-  result["fillActive"] = fillLightActive;
-  String payload;
-  serializeJson(result, payload);
-  server.send(200, "application/json", payload);
+  server.send(403, "text/plain", "Use the SET button to change mode.");
 }
 
 void handleConfigExport() {
@@ -2961,6 +2977,13 @@ void maintainCaptivePortal() {
   }
 }
 
+void applyPendingFillExitStation() {
+  if (fillExitStaAtMs == 0 || millis() < fillExitStaAtMs) return;
+  fillExitStaAtMs = 0;
+  if (fillLightActive || wifi_ssid.length() == 0) return;
+  startWiFiConnect();
+}
+
 void applySavedNetworkConfiguration() {
   if (!configurationApplyPending || millis() < configurationApplyAtMs) return;
   configurationApplyPending = false;
@@ -3262,6 +3285,7 @@ void loop() {
       syncSoftApPolicy();
     }
   } else {
+    applyPendingFillExitStation();
     applySavedNetworkConfiguration();
     maintainNetworkConnections();
   }

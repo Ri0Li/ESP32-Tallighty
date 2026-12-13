@@ -386,7 +386,12 @@ input::placeholder { color: var(--muted); }
   aspect-ratio: 1;
   height: auto;
 }
-#fillForm .colour-space { margin: 0 0 var(--gap); }
+#fillForm .colour-space {
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+}
 #fillColourSection .colour-preview {
   display: flex;
   align-items: center;
