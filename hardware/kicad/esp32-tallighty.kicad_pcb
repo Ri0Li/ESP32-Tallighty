@@ -5425,7 +5425,7 @@
 			)
 		)
 	)
-	(gr_text "Hold [SET] 1s to open Menu.\nClick [SET] to Edit/Save values.\n* Auto-exits menu after 5s idle.\n* Hotspot: Tallighty-Setup\n* Password: 13051368"
+	(gr_text "Hold [SET] 1s to open Menu.\nClick [SET] to Edit/Save values.\n* Auto-exits menu after 5s idle.\n* Hotspot: Tallighty-Setup-XXXXXX\n* Password: tsXXXXXX"
 		(at 134.8 108.9 0)
 		(layer "F.SilkS")
 		(uuid "4e41b41a-f804-4f52-9674-48ebb3a8e60c")
@@ -5438,7 +5438,7 @@
 			)
 			(justify left top)
 		)
-		(render_cache "Hold [SET] 1s to open Menu.\nClick [SET] to Edit/Save values.\n* Auto-exits menu after 5s idle.\n* Hotspot: Tallighty-Setup\n* Password: 13051368"
+		(render_cache "Hold [SET] 1s to open Menu.\nClick [SET] to Edit/Save values.\n* Auto-exits menu after 5s idle.\n* Hotspot: Tallighty-Setup-XXXXXX\n* Password: tsXXXXXX"
 			0
 			(polygon
 				(pts
