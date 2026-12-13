@@ -386,34 +386,6 @@ input::placeholder { color: var(--muted); }
         </form>
       </section>
 
-      <section class="block glass" id="firmwareSection">
-        <h2><span data-i="firmwareTitle">Firmware</span><span class="meta" id="firmwareTileMeta">—</span></h2>
-        <p class="hint" data-i="firmwareHint">Upload firmware.bin or littlefs.bin. Do not power off while updating.</p>
-        <div class="ota-row">
-          <div class="field">
-            <label data-i="firmwareApp">Firmware (.bin)</label>
-            <input type="file" id="otaFirmwareFile" accept=".bin,application/octet-stream">
-          </div>
-          <button type="button" id="otaFirmwareBtn" class="btn go" data-aria="firmwareUpdate" aria-label="Update firmware">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
-            <span class="btn-label" data-i="firmwareUpdate">Update firmware</span>
-          </button>
-          <div class="ota-progress" id="otaFirmwareProgress" aria-hidden="true"><span></span></div>
-        </div>
-        <div class="ota-row">
-          <div class="field">
-            <label data-i="firmwareFs">UI / LittleFS (.bin)</label>
-            <input type="file" id="otaFsFile" accept=".bin,application/octet-stream">
-          </div>
-          <button type="button" id="otaFsBtn" class="btn go" data-aria="firmwareUpdateFs" aria-label="Update UI">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
-            <span class="btn-label" data-i="firmwareUpdateFs">Update UI</span>
-          </button>
-          <div class="ota-progress" id="otaFsProgress" aria-hidden="true"><span></span></div>
-        </div>
-        <p class="hint" data-i="firmwareRebootHint">Device reboots after a successful update.</p>
-      </section>
-
       <form id="displayForm">
         <section class="block glass">
           <h2 data-i="cameraNumber">Camera</h2>
@@ -470,6 +442,34 @@ input::placeholder { color: var(--muted); }
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
               <span class="lbl btn-label" data-i="resetRotation">Reset</span>
             </button>
+        </section>
+
+        <section class="block glass" id="firmwareSection">
+          <h2><span data-i="firmwareTitle">Firmware</span><span class="meta" id="firmwareTileMeta">—</span></h2>
+          <p class="hint" data-i="firmwareHint">Upload firmware.bin or littlefs.bin. Do not power off while updating.</p>
+          <div class="ota-row">
+            <div class="field">
+              <label data-i="firmwareApp">Firmware (.bin)</label>
+              <input type="file" id="otaFirmwareFile" accept=".bin,application/octet-stream">
+            </div>
+            <button type="button" id="otaFirmwareBtn" class="btn go" data-aria="firmwareUpdate" aria-label="Update firmware">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
+              <span class="btn-label" data-i="firmwareUpdate">Update firmware</span>
+            </button>
+            <div class="ota-progress" id="otaFirmwareProgress" aria-hidden="true"><span></span></div>
+          </div>
+          <div class="ota-row">
+            <div class="field">
+              <label data-i="firmwareFs">UI / LittleFS (.bin)</label>
+              <input type="file" id="otaFsFile" accept=".bin,application/octet-stream">
+            </div>
+            <button type="button" id="otaFsBtn" class="btn go" data-aria="firmwareUpdateFs" aria-label="Update UI">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
+              <span class="btn-label" data-i="firmwareUpdateFs">Update UI</span>
+            </button>
+            <div class="ota-progress" id="otaFsProgress" aria-hidden="true"><span></span></div>
+          </div>
+          <p class="hint" data-i="firmwareRebootHint">Device reboots after a successful update.</p>
         </section>
 
         <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
