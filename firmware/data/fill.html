@@ -28,7 +28,6 @@
     <form id="fillForm" class="portal">
       <section class="block glass" id="fillSection">
         <h2 data-i="fillTitle">Fill light</h2>
-        <div class="field"><label for="fillBrightness" data-i="fillBrightness">Brightness</label><input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100"><output id="fillBrightnessValue" class="range-out">100%</output></div>
         <div class="row2">
           <div class="field"><label for="fillFaces" data-i="fillFaces">Faces</label><select id="fillFaces" name="fill_faces"><option value="2" data-i="fillFaceBoth">Both</option><option value="1" data-i="fillFaceTalent">Talent</option><option value="0" data-i="fillFaceOperator">Operator</option><option value="3" data-i="fillFaceOff">Off</option></select></div>
           <div class="field"><label for="fillMode" data-i="fillMode">Mode</label><select id="fillMode" name="fill_mode"><option value="0" data-i="fillModeColour">Colour</option><option value="1" data-i="fillModeFx">FX</option></select></div>
@@ -37,12 +36,34 @@
           <div class="field"><label for="fillColour" data-i="fillColour">Colour</label><select id="fillColour" name="fill_colour"></select></div>
           <div class="field"><label for="fillFx" data-i="fillFx">Effect</label><select id="fillFx" name="fill_fx"></select></div>
         </div>
-        <div class="field"><label for="fillFxSpeed" data-i="fillFxSpeed">FX speed</label><input id="fillFxSpeed" name="fill_fx_speed" type="range" min="0" max="100" value="50"><output id="fillFxSpeedValue" class="range-out">50%</output></div>
-        <div class="switches">
-          <label><span data-i="talentFillAssist">Talent fill</span><input type="checkbox" id="talentFillAssistCheck"></label>
+      </section>
+
+      <section class="bright glass" aria-label="Fill levels">
+        <div class="bright-head">
+          <span data-i="fillLevelsTitle">Levels</span>
         </div>
-        <input id="talentFillAssist" name="talent_fill" type="hidden" value="0">
-        <p class="hint" data-i="talentFillAssistHint">Operator: tally · Talent: white fill</p>
+        <div class="bright-faces">
+          <p class="face-title" data-i="fillBrightness">Brightness</p>
+          <p class="face-title" data-i="fillFxSpeed">FX speed</p>
+          <div class="face-pills">
+            <div class="pill" id="fillBrightPill" style="--v:100">
+              <div class="fill"></div>
+              <span class="cap" id="fillBrightLabel" data-i="fillBrightness">Brightness</span>
+              <output id="fillBrightnessValue">100%</output>
+              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg></span>
+              <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightLabel">
+            </div>
+          </div>
+          <div class="face-pills">
+            <div class="pill" id="fillFxSpeedPill" style="--v:50">
+              <div class="fill"></div>
+              <span class="cap" id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span>
+              <output id="fillFxSpeedValue">50%</output>
+              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11,15H13V9H11V15M9,9H7V15H9V9M15,9V15H17V9H15Z"/></svg></span>
+              <input id="fillFxSpeed" name="fill_fx_speed" type="range" min="0" max="100" value="50" aria-labelledby="fillFxSpeedLabel">
+            </div>
+          </div>
+        </div>
       </section>
       <details class="menu glass"><summary><span data-i="buttonsHelp">Manual</span></summary><ul class="help">
         <li data-i="helpFillHold">SET 5s</li><li data-i="helpFillShortSet">SET</li>
@@ -61,8 +82,8 @@
       en: {
         title: "Fill light setup", language: "Language", themeToggle: "Theme",
         openTallyPortal: "Tally setup →",
-        fillPortalHint: "Same hotspot SSID and password as tally setup. Sliders preview on the LEDs; Save stores settings for fill mode.",
-        fillTitle: "Fill light", fillBrightness: "Brightness", fillFaces: "Faces",
+        fillPortalHint: "Same hotspot SSID and password as tally setup. Controls apply live to the LEDs; Save stores settings for fill mode.",
+        fillTitle: "Fill light", fillLevelsTitle: "Levels", fillBrightness: "Brightness", fillFaces: "Faces",
         fillFaceOperator: "Operator", fillFaceTalent: "Talent", fillFaceBoth: "Both", fillFaceOff: "Off",
         fillMode: "Mode", fillModeColour: "Colour", fillModeFx: "FX", fillColour: "Colour", fillFx: "Effect",
         fillFxSpeed: "FX speed",
@@ -71,19 +92,18 @@
         fillFxBreathe: "Breathe", fillFxColourWash: "Colour wash", fillFxStrobe: "Strobe", fillFxPulse: "Pulse",
         fillFxLightning: "Lightning", fillFxFire: "Fire", fillFxCandle: "Candle", fillFxPaparazzi: "Paparazzi",
         fillFxPolice: "Police", fillFxAmbulance: "Ambulance",
-        talentFillAssist: "Talent fill", talentFillAssistHint: "Operator: tally · Talent: white fill (while in tally mode)",
         buttonsHelp: "Manual",
         helpFillHold: "SET 5s — enter/exit fill mode", helpFillShortSet: "Fill · SET — both / Talent / Operator / off",
         helpFillUpDown: "Fill · hold UP/DOWN — brightness",
         helpFillShortUpDown: "Fill · UP/DOWN — previous / next colour",
-        helpFillPortalFx: "FX mode, speed, and effects — fill portal only (not buttons)",
+        helpFillPortalFx: "Portal — all controls apply live to the LEDs; Save stores settings",
         saveFill: "Save", saving: "…", saved: "OK", failed: "Err"
       },
       zh: {
         title: "補光燈設定", language: "語言", themeToggle: "主題",
         openTallyPortal: "Tally 設定 →",
-        fillPortalHint: "與 Tally 設定共用同一熱點名稱與密碼。滑桿即時預覽 LED；儲存後寫入補光設定。",
-        fillTitle: "補光燈", fillBrightness: "亮度", fillFaces: "面",
+        fillPortalHint: "與 Tally 設定共用同一熱點名稱與密碼。所有設定即時套用 LED；儲存後寫入補光設定。",
+        fillTitle: "補光燈", fillLevelsTitle: "調校", fillBrightness: "亮度", fillFaces: "面",
         fillFaceOperator: "操作員", fillFaceTalent: "人才", fillFaceBoth: "兩面", fillFaceOff: "關",
         fillMode: "模式", fillModeColour: "顏色", fillModeFx: "效果", fillColour: "顏色", fillFx: "效果",
         fillFxSpeed: "效果速度",
@@ -92,12 +112,11 @@
         fillFxBreathe: "呼吸", fillFxColourWash: "幻彩", fillFxStrobe: "頻閃", fillFxPulse: "脈搏",
         fillFxLightning: "閃電", fillFxFire: "火焰", fillFxCandle: "蠟燭", fillFxPaparazzi: "狗仔閃光",
         fillFxPolice: "警燈", fillFxAmbulance: "救護",
-        talentFillAssist: "人才補光", talentFillAssistHint: "操作員：tally · 人才：白光（Tally 模式）",
         buttonsHelp: "按鈕",
         helpFillHold: "SET 5秒 — 進入/退出補光模式", helpFillShortSet: "補光 · SET — 兩面 / 人才 / 操作員 / 關",
         helpFillUpDown: "補光 · 按住 UP/DOWN — 亮度",
         helpFillShortUpDown: "補光 · UP/DOWN — 上一 / 下一顏色",
-        helpFillPortalFx: "效果模式、速度與效果 — 僅補光設定頁（非按鈕）",
+        helpFillPortalFx: "設定頁 — 所有選項即時套用 LED；儲存寫入設定",
         saveFill: "儲存", saving: "…", saved: "OK", failed: "錯誤"
       }
     };
@@ -120,14 +139,55 @@
       if (lbl) lbl.textContent = msg; else btn.textContent = msg;
       if (ms) setTimeout(() => { if (lbl) lbl.textContent = tr("saveFill"); else btn.textContent = tr("saveFill"); }, ms);
     };
-    const syncTalentFill = () => { $("talentFillAssist").value = $("talentFillAssistCheck").checked ? "1" : "0"; };
+    const fillRangeIds = ["fillBrightness", "fillFxSpeed"];
     const syncFillModeUi = () => {
       const fx = $("fillMode").value === "1";
       $("fillColour").disabled = fx; $("fillFx").disabled = !fx;
     };
     const updateFillOutputs = () => {
-      $("fillBrightnessValue").textContent = $("fillBrightness").value + "%";
-      $("fillFxSpeedValue").textContent = $("fillFxSpeed").value + "%";
+      const pairs = [
+        ["fillBrightness", "fillBrightnessValue", "fillBrightPill"],
+        ["fillFxSpeed", "fillFxSpeedValue", "fillFxSpeedPill"]
+      ];
+      pairs.forEach(([id, outId, pillId]) => {
+        const el = $(id);
+        $(outId).textContent = el.value + "%";
+        $(pillId).style.setProperty("--v", el.value);
+      });
+    };
+    const bindBrightPill = wrap => {
+      const input = wrap.querySelector("input[type=range]");
+      let dragging = false;
+      const setFromY = y => {
+        const r = wrap.getBoundingClientRect(),
+          t = Math.min(1, Math.max(0, 1 - (y - r.top) / r.height)),
+          v = Math.round(t * 100);
+        if (+input.value !== v) {
+          input.value = v;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      };
+      wrap.addEventListener("pointerdown", e => {
+        dragging = true;
+        wrap.setPointerCapture(e.pointerId);
+        setFromY(e.clientY);
+      });
+      wrap.addEventListener("pointermove", e => {
+        if (dragging) setFromY(e.clientY);
+      });
+      const end = () => { dragging = false; };
+      wrap.addEventListener("pointerup", end);
+      wrap.addEventListener("pointercancel", end);
+      wrap.addEventListener("keydown", e => {
+        let v = +input.value;
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") v += 5;
+        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") v -= 5;
+        else return;
+        e.preventDefault();
+        input.value = Math.min(100, Math.max(0, v));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      wrap.tabIndex = 0;
     };
     const populateFillSelects = () => {
       const col = $("fillColour"), fx = $("fillFx");
@@ -152,33 +212,47 @@
       if (d.fillColour != null) $("fillColour").value = String(d.fillColour);
       if (d.fillFx != null) $("fillFx").value = String(d.fillFx);
       if (d.fillFxSpeed != null) $("fillFxSpeed").value = d.fillFxSpeed;
-      if (d.talentFillAssist != null) $("talentFillAssistCheck").checked = !!d.talentFillAssist;
-      syncTalentFill(); syncFillModeUi(); updateFillOutputs();
+      syncFillModeUi(); updateFillOutputs();
     };
-    let previewTimer = 0, previewBusy = false;
+    let previewTimer = 0, previewBusy = false, previewPending = false;
     const previewFill = async () => {
-      if (previewBusy) return; previewBusy = true; syncTalentFill();
+      if (previewBusy) { previewPending = true; return; }
+      previewBusy = true;
       try {
         const r = await fetch("/preview-fill", { method: "POST", headers: {"Content-Type":"application/x-www-form-urlencoded"},
           body: new URLSearchParams(new FormData($("fillForm"))) });
         if (!r.ok) feedback($("saveFill"), tr("failed"));
       } catch (e) { feedback($("saveFill"), tr("failed")); }
-      previewBusy = false;
+      finally {
+        previewBusy = false;
+        if (previewPending) { previewPending = false; previewFill(); }
+      }
+    };
+    const schedulePreview = () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(previewFill, 120);
     };
     $("fillForm").onsubmit = e => {
-      e.preventDefault(); syncTalentFill();
+      e.preventDefault();
       const b = $("saveFill"); b.disabled = true; feedback(b, tr("saving"), 0);
       fetch("/save-fill", { method: "POST", headers: {"Content-Type":"application/x-www-form-urlencoded"},
         body: new URLSearchParams(new FormData($("fillForm"))) })
         .then(r => r.text().then(t => feedback(b, r.ok ? tr("saved") : (t || tr("failed")), r.ok ? 4000 : 5000)))
         .catch(() => feedback(b, tr("failed"))).finally(() => { b.disabled = false; });
     };
-    ["fillBrightness","fillFxSpeed","fillFaces","fillMode","fillColour","fillFx"].forEach(id => {
-      const el = $(id); if (!el) return;
-      el.addEventListener("input", () => { updateFillOutputs(); syncFillModeUi(); clearTimeout(previewTimer); previewTimer = setTimeout(previewFill, 120); });
-      el.addEventListener("change", () => { updateFillOutputs(); syncFillModeUi(); previewFill(); });
+    bindBrightPill($("fillBrightPill"));
+    bindBrightPill($("fillFxSpeedPill"));
+    $("fillForm").oninput = e => {
+      if (fillRangeIds.includes(e.target.id)) {
+        updateFillOutputs();
+        schedulePreview();
+      }
+    };
+    ["fillFaces", "fillMode", "fillColour", "fillFx"].forEach(id => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("change", () => { syncFillModeUi(); previewFill(); });
     });
-    $("talentFillAssistCheck").onchange = () => { syncTalentFill(); previewFill(); };
     $("language").onchange = () => { translate(); localStorage.setItem("tallighty-lang", $("language").value); };
     const THEME_KEY = "tallighty-theme";
     const applyTheme = t => { document.documentElement.dataset.theme = t; localStorage.setItem(THEME_KEY, t); };

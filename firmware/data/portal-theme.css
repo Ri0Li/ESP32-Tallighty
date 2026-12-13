@@ -351,18 +351,3 @@ input::placeholder { color: var(--muted); }
 .footer a:active { color: var(--accent); }
 .portal-nav { margin: 0; flex: 1; min-width: 0; }
 .portal-nav a { color: var(--accent); text-decoration: none; }
-
-.range-out {
-  display: block;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted);
-  margin-top: calc(var(--u) * .6);
-}
-input[type=range] {
-  padding: 0 calc(var(--u) * 1.2);
-  height: calc(var(--u) * 6);
-  min-height: calc(var(--u) * 6);
-  background: transparent;
-  accent-color: var(--accent);
-}

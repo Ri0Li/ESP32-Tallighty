@@ -2010,15 +2010,6 @@ bool loadFillArgumentsFromForm() {
   return true;
 }
 
-bool loadTalentFillFromForm(bool& newTalentFillAssist) {
-  int talFillArg = talentFillAssist ? 1 : 0;
-  if (server.hasArg("talent_fill")) {
-    if (!boundedIntegerArg("talent_fill", 0, 1, talFillArg)) return false;
-  }
-  newTalentFillAssist = talFillArg != 0;
-  return true;
-}
-
 bool loadDisplayArguments(int& camera, int& camText, int& camBg, int& talText, int& talBg,
                           int& newCameraRotation, bool& newScreensSwapped,
                           bool& newHideCameraNumber, bool& newAdvancedCamera) {
@@ -2133,7 +2124,6 @@ void handleFillState() {
   result["fillColour"] = fillColourIndex;
   result["fillFx"] = fillFxIndex;
   result["fillFxSpeed"] = fillFxSpeedPct;
-  result["talentFillAssist"] = talentFillAssist;
   result["fillActive"] = fillLightActive;
   result["version"] = FIRMWARE_VERSION;
   result["apSuffix"] = ap_id_suffix;
@@ -2147,12 +2137,6 @@ void previewFillSettings() {
     server.send(400, "text/plain", "Invalid fill settings.");
     return;
   }
-  bool newTalentFillAssist = talentFillAssist;
-  if (!loadTalentFillFromForm(newTalentFillAssist)) {
-    server.send(400, "text/plain", "Invalid fill settings.");
-    return;
-  }
-  talentFillAssist = newTalentFillAssist;
   applyFillMatrixBrightness();
   applyDisplaySettings();
   if (!fillLightActive) {
@@ -2166,12 +2150,6 @@ void saveFillSettings() {
     server.send(400, "text/plain", "Invalid fill settings.");
     return;
   }
-  bool newTalentFillAssist = talentFillAssist;
-  if (!loadTalentFillFromForm(newTalentFillAssist)) {
-    server.send(400, "text/plain", "Invalid fill settings.");
-    return;
-  }
-  talentFillAssist = newTalentFillAssist;
   persistFillLightSettings();
   persistDisplaySettings();
   applyFillMatrixBrightness();
