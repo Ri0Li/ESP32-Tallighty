@@ -21,7 +21,8 @@
 #define DATA_PIN_CAMERA 21
 #define DATA_PIN_TALENT 20
 #define AP_SSID_PREFIX "Tallighty-Setup-"
-#define AP_PASSWORD_DEFAULT "13051368"
+// Pre-MAC-suffix units stored this fixed SoftAP password in NVS.
+#define AP_PASSWORD_LEGACY_DEFAULT "13051368"
 // Two 8x8 panels, back-to-back, standing upright. r=0 → both GFX 0.
 // Portal rotate uses +r on camera and -r on talent so the sandwich keeps
 // one shared physical bottom (CW on the front is CCW on the back).
@@ -31,9 +32,11 @@
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_GW(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
-// SoftAP SSID / STA hostname share a stable 6-digit suffix from eFuse MAC.
+// SoftAP SSID / STA hostname share a 6-digit eFuse MAC suffix.
+// Default SoftAP password is "ts" + those digits (8 chars for WPA2).
+String ap_id_suffix;
 String ap_ssid;
-String ap_password = AP_PASSWORD_DEFAULT;
+String ap_password;
 String device_hostname;
 
 Adafruit_NeoMatrix matrixCamera = Adafruit_NeoMatrix(8, 8, DATA_PIN_CAMERA,
@@ -1295,12 +1298,18 @@ void initNetworkSubsystem() {
     wifi_password = preferences.getString("pass", "");
   }
   {
-    String storedApPass = preferences.getString("ap_pass", AP_PASSWORD_DEFAULT);
-    if (storedApPass.length() >= 8 && storedApPass.length() <= 63) {
-      ap_password = storedApPass;
-    } else {
-      ap_password = AP_PASSWORD_DEFAULT;
+    const String storedApPass = preferences.isKey("ap_pass")
+                                  ? preferences.getString("ap_pass", "")
+                                  : String("");
+    const String defaultApPass = String("ts") + ap_id_suffix;
+    // Missing / invalid / old fixed default → "ts" + SSID digits.
+    if (storedApPass.length() == 0 ||
+        storedApPass == AP_PASSWORD_LEGACY_DEFAULT ||
+        storedApPass.length() < 8 || storedApPass.length() > 63) {
+      ap_password = defaultApPass;
       preferences.putString("ap_pass", ap_password);
+    } else {
+      ap_password = storedApPass;
     }
   }
   if (preferences.isKey("server_ip")) {
@@ -1311,6 +1320,7 @@ void initNetworkSubsystem() {
   }
   advancedCamera = preferences.getUChar("adv_cam", 0) != 0;
   hideCameraNumber = preferences.getUChar("hide_cam", 0) != 0;
+  talentFillAssist = preferences.getUChar("tal_fill", 0) != 0;
   if (advancedCamera) hideCameraNumber = true;
   targetCameraNum = constrain(preferences.getUChar("camera", targetCameraNum),
                               CAMERA_NUM_MIN, cameraMax());
@@ -1321,22 +1331,38 @@ void initNetworkSubsystem() {
   if (preferences.isKey("pending_camera")) preferences.remove("pending_camera");
   if (preferences.isKey("producer_user")) preferences.remove("producer_user");
   if (preferences.isKey("producer_pass")) preferences.remove("producer_pass");
+  int legacyTextPercent = 5;
+  int legacyBgPercent = 5;
   if (preferences.isKey("text_pct")) {
-    textBrightnessPercent = constrain(preferences.getUChar("text_pct", 5), 1, 100);
+    legacyTextPercent = constrain(preferences.getUChar("text_pct", 5), 0, 100);
   } else if (preferences.isKey("bright_pct")) {
-    textBrightnessPercent = constrain(preferences.getUChar("bright_pct", 5), 1, 100);
+    legacyTextPercent = constrain(preferences.getUChar("bright_pct", 5), 0, 100);
   } else {
     const uint8_t legacyBrightness = preferences.getUChar("brightness", 26);
-    textBrightnessPercent = constrain((legacyBrightness * 50 + 127) / 255, 1, 50);
+    legacyTextPercent = constrain((legacyBrightness * 50 + 127) / 255, 1, 50);
   }
-  backgroundBrightnessPercent = preferences.isKey("bg_pct")
-                                  ? constrain(preferences.getUChar("bg_pct", textBrightnessPercent), 1, 100)
-                                  : textBrightnessPercent;
-  preferences.putUChar("text_pct", textBrightnessPercent);
-  preferences.putUChar("bg_pct", backgroundBrightnessPercent);
-  preferences.putUChar("bright_schema", 4);
+  legacyBgPercent = preferences.isKey("bg_pct")
+                      ? constrain(preferences.getUChar("bg_pct", legacyTextPercent), 0, 100)
+                      : legacyTextPercent;
+  if (preferences.isKey("cam_txt")) {
+    camTextBrightnessPercent = constrain(preferences.getUChar("cam_txt", legacyTextPercent), 0, 100);
+    camBgBrightnessPercent = constrain(preferences.getUChar("cam_bg", legacyBgPercent), 0, 100);
+    talTextBrightnessPercent = constrain(preferences.getUChar("tal_txt", legacyTextPercent), 0, 100);
+    talBgBrightnessPercent = constrain(preferences.getUChar("tal_bg", legacyBgPercent), 0, 100);
+  } else {
+    camTextBrightnessPercent = talTextBrightnessPercent = legacyTextPercent;
+    camBgBrightnessPercent = talBgBrightnessPercent = legacyBgPercent;
+  }
+  preferences.putUChar("cam_txt", camTextBrightnessPercent);
+  preferences.putUChar("cam_bg", camBgBrightnessPercent);
+  preferences.putUChar("tal_txt", talTextBrightnessPercent);
+  preferences.putUChar("tal_bg", talBgBrightnessPercent);
+  preferences.putUChar("text_pct", camTextBrightnessPercent);
+  preferences.putUChar("bg_pct", camBgBrightnessPercent);
+  preferences.putUChar("bright_schema", 5);
   preferences.putUChar("hide_cam", hideCameraNumber ? 1 : 0);
   preferences.putUChar("adv_cam", advancedCamera ? 1 : 0);
+  preferences.putUChar("tal_fill", talentFillAssist ? 1 : 0);
   if (preferences.isKey("bright_pct")) preferences.remove("bright_pct");
   if (preferences.isKey("brightness")) preferences.remove("brightness");
   const uint8_t storedRotation = constrain(preferences.getUChar("rotation", DEFAULT_CAMERA_ROTATION), 0, 3);
@@ -1718,7 +1744,7 @@ void renderFactoryResetPendingUi() {
 bool tryBootFactoryResetHold() {
   if (!allFactoryResetButtonsPressed()) return false;
   const unsigned long holdStartMs = millis();
-  Serial.println("[reset] boot hold: UP+SET+DOWN");
+  Serial.println("[reset] boot hold: UP+DOWN");
   while (allFactoryResetButtonsPressed()) {
     const unsigned long elapsedMs = millis() - holdStartMs;
     if (elapsedMs >= FACTORY_RESET_BUTTON_HOLD_MS) {
@@ -1770,18 +1796,297 @@ void handleDisplayState() {
   result["camera"] = targetCameraNum;
   result["ssid"] = wifi_ssid;
   result["server"] = ta_server_ip;
-  result["textBrightness"] = textBrightnessPercent;
-  result["backgroundBrightness"] = backgroundBrightnessPercent;
+  result["camTextBrightness"] = camTextBrightnessPercent;
+  result["camBgBrightness"] = camBgBrightnessPercent;
+  result["talTextBrightness"] = talTextBrightnessPercent;
+  result["talBgBrightness"] = talBgBrightnessPercent;
+  result["textBrightness"] = camTextBrightnessPercent;
+  result["backgroundBrightness"] = camBgBrightnessPercent;
   result["rotation"] = cameraRotation;
   result["screenSwap"] = screensSwapped;
   result["hideCameraNumber"] = shouldHideCameraDigit();
   result["advancedCamera"] = advancedCamera;
+  result["talentFillAssist"] = talentFillAssist;
   result["cameraMax"] = cameraMax();
   result["version"] = FIRMWARE_VERSION;
   result["apPass"] = ap_password;
+  result["apSuffix"] = ap_id_suffix;
   String payload;
   serializeJson(result, payload);
   server.send(200, "application/json", payload);
+}
+
+void handleConfigExport() {
+  JsonDocument doc;
+  doc["format"] = "tallighty-config";
+  doc["version"] = 1;
+  doc["firmware"] = FIRMWARE_VERSION;
+  doc["apSuffix"] = ap_id_suffix;
+  JsonObject wifi = doc["wifi"].to<JsonObject>();
+  wifi["ssid"] = wifi_ssid;
+  wifi["pass"] = wifi_password;
+  JsonObject hotspot = doc["hotspot"].to<JsonObject>();
+  hotspot["pass"] = ap_password;
+  JsonObject serverCfg = doc["server"].to<JsonObject>();
+  serverCfg["ip"] = ta_server_ip;
+  JsonObject display = doc["display"].to<JsonObject>();
+  display["camera"] = targetCameraNum;
+  display["camTextBrightness"] = camTextBrightnessPercent;
+  display["camBgBrightness"] = camBgBrightnessPercent;
+  display["talTextBrightness"] = talTextBrightnessPercent;
+  display["talBgBrightness"] = talBgBrightnessPercent;
+  display["rotation"] = cameraRotation;
+  display["screenSwap"] = screensSwapped;
+  display["hideCameraNumber"] = hideCameraNumber;
+  display["advancedCamera"] = advancedCamera;
+  display["talentFillAssist"] = talentFillAssist;
+  JsonObject fill = doc["fill"].to<JsonObject>();
+  fill["brightness"] = fillBrightnessPct;
+  fill["faces"] = fillFaceMask;
+  fill["mode"] = fillMode;
+  fill["colour"] = fillColourIndex;
+  fill["fx"] = fillFxIndex;
+
+  String payload;
+  serializeJsonPretty(doc, payload);
+  const String exportName = ap_id_suffix.length() > 0
+                              ? String("tallighty-config-") + ap_id_suffix + ".json"
+                              : String("tallighty-config.json");
+  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("Content-Disposition",
+                    String("attachment; filename=\"") + exportName + "\"");
+  server.send(200, "application/json", payload);
+}
+
+bool applyImportedConfig(JsonDocument& doc, String& error) {
+  if (!doc["format"].is<const char*>() ||
+      strcmp(doc["format"], "tallighty-config") != 0) {
+    error = "Invalid config format.";
+    return false;
+  }
+  const int fileVersion = doc["version"] | 1;
+  if (fileVersion < 1 || fileVersion > 1) {
+    error = "Unsupported config version.";
+    return false;
+  }
+
+  String newSsid = wifi_ssid;
+  String newWifiPass = wifi_password;
+  String newApPass = ap_password;
+  String newServer = ta_server_ip;
+  int newCamera = targetCameraNum;
+  int newCamText = camTextBrightnessPercent;
+  int newCamBg = camBgBrightnessPercent;
+  int newTalText = talTextBrightnessPercent;
+  int newTalBg = talBgBrightnessPercent;
+  int newRotation = cameraRotation;
+  bool newSwap = screensSwapped;
+  bool newHide = hideCameraNumber;
+  bool newAdv = advancedCamera;
+  bool newTalFill = talentFillAssist;
+  int newFillBri = fillBrightnessPct;
+  uint8_t newFillFaces = fillFaceMask;
+  uint8_t newFillMode = fillMode;
+  uint8_t newFillCol = fillColourIndex;
+  uint8_t newFillFx = fillFxIndex;
+
+  if (doc["wifi"].is<JsonObject>()) {
+    JsonObject wifi = doc["wifi"].as<JsonObject>();
+    if (wifi["ssid"].is<const char*>()) {
+      newSsid = String(wifi["ssid"].as<const char*>());
+      if (newSsid.length() > 0 && !validPortalValue(newSsid, 32)) {
+        error = "Invalid Wi-Fi SSID.";
+        return false;
+      }
+    }
+    if (wifi["pass"].is<const char*>()) {
+      newWifiPass = String(wifi["pass"].as<const char*>());
+      if (newWifiPass.length() > 63 || newWifiPass.indexOf('\n') >= 0 ||
+          newWifiPass.indexOf('\r') >= 0) {
+        error = "Invalid Wi-Fi password.";
+        return false;
+      }
+    }
+  }
+
+  if (doc["hotspot"].is<JsonObject>()) {
+    JsonObject hotspot = doc["hotspot"].as<JsonObject>();
+    if (hotspot["pass"].is<const char*>()) {
+      newApPass = String(hotspot["pass"].as<const char*>());
+      if (newApPass.length() < 8 || newApPass.length() > 63 ||
+          !validPortalValue(newApPass, 63)) {
+        error = "Invalid hotspot password.";
+        return false;
+      }
+    }
+  }
+
+  if (doc["server"].is<JsonObject>()) {
+    JsonObject serverCfg = doc["server"].as<JsonObject>();
+    if (serverCfg["ip"].is<const char*>()) {
+      newServer = String(serverCfg["ip"].as<const char*>());
+      if (newServer.length() > 0 && !validPortalValue(newServer, 64)) {
+        error = "Invalid server IP.";
+        return false;
+      }
+    }
+  }
+
+  if (doc["display"].is<JsonObject>()) {
+    JsonObject display = doc["display"].as<JsonObject>();
+    if (!display["advancedCamera"].isNull()) newAdv = display["advancedCamera"].as<bool>();
+    if (!display["hideCameraNumber"].isNull()) newHide = display["hideCameraNumber"].as<bool>();
+    if (!display["talentFillAssist"].isNull()) newTalFill = display["talentFillAssist"].as<bool>();
+    if (!display["screenSwap"].isNull()) newSwap = display["screenSwap"].as<bool>();
+    if (!display["rotation"].isNull()) {
+      newRotation = constrain(display["rotation"].as<int>(), 0, 3);
+    }
+    if (!display["camTextBrightness"].isNull()) {
+      newCamText = constrain(display["camTextBrightness"].as<int>(), 0, 100);
+    }
+    if (!display["camBgBrightness"].isNull()) {
+      newCamBg = constrain(display["camBgBrightness"].as<int>(), 0, 100);
+    }
+    if (!display["talTextBrightness"].isNull()) {
+      newTalText = constrain(display["talTextBrightness"].as<int>(), 0, 100);
+    }
+    if (!display["talBgBrightness"].isNull()) {
+      newTalBg = constrain(display["talBgBrightness"].as<int>(), 0, 100);
+    }
+    if (newAdv) newHide = true;
+    const int camMax = newAdv ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
+    if (!display["camera"].isNull()) {
+      newCamera = constrain(display["camera"].as<int>(), CAMERA_NUM_MIN, camMax);
+    } else {
+      newCamera = constrain(newCamera, CAMERA_NUM_MIN, camMax);
+    }
+  }
+
+  if (doc["fill"].is<JsonObject>()) {
+    JsonObject fill = doc["fill"].as<JsonObject>();
+    if (!fill["brightness"].isNull()) {
+      newFillBri = constrain(fill["brightness"].as<int>(), 0, 100);
+    }
+    if (!fill["faces"].isNull()) {
+      newFillFaces = constrain(fill["faces"].as<int>(), 0, 2);
+    }
+    if (!fill["mode"].isNull()) {
+      newFillMode = fill["mode"].as<int>() == FILL_MODE_FX ? FILL_MODE_FX : FILL_MODE_COLOUR;
+    }
+    if (!fill["colour"].isNull()) {
+      newFillCol = static_cast<uint8_t>(fill["colour"].as<int>() % FILL_COLOUR_COUNT);
+    }
+    if (!fill["fx"].isNull()) {
+      newFillFx = static_cast<uint8_t>(fill["fx"].as<int>() % FILL_FX_COUNT);
+    }
+  }
+
+  if (!preferences.begin("tally-store", false)) {
+    error = "Unable to save config.";
+    return false;
+  }
+  preferences.putString("ssid", newSsid);
+  preferences.putString("pass", newWifiPass);
+  preferences.putString("ap_pass", newApPass);
+  preferences.putString("server_ip", newServer);
+  preferences.end();
+
+  wifi_ssid = newSsid;
+  wifi_password = newWifiPass;
+  ap_password = newApPass;
+  ta_server_ip = newServer;
+  advancedCamera = newAdv;
+  hideCameraNumber = newHide;
+  talentFillAssist = newTalFill;
+  screensSwapped = newSwap;
+  cameraRotation = newRotation;
+  camTextBrightnessPercent = newCamText;
+  camBgBrightnessPercent = newCamBg;
+  talTextBrightnessPercent = newTalText;
+  talBgBrightnessPercent = newTalBg;
+  fillBrightnessPct = newFillBri;
+  fillFaceMask = newFillFaces;
+  fillMode = newFillMode;
+  fillColourIndex = newFillCol;
+  fillFxIndex = newFillFx;
+  syncCommittedBrightness();
+  persistDisplaySettings();
+  persistFillLightSettings();
+  applyDisplaySettings();
+  applyLocalCameraSelection(newCamera, "config import");
+  configureWebSocket();
+  configurationApplyPending = true;
+  configurationApplyAtMs = millis() + 300;
+  return true;
+}
+
+void handleConfigImport() {
+  if (server.method() != HTTP_POST) {
+    server.send(405, "text/plain", "POST only.");
+    return;
+  }
+  if (!server.hasArg("plain")) {
+    server.send(400, "text/plain", "Expected JSON body.");
+    return;
+  }
+  const String body = server.arg("plain");
+  if (body.length() == 0 || body.length() > 8192) {
+    server.send(400, "text/plain", "Invalid config size.");
+    return;
+  }
+  JsonDocument doc;
+  const DeserializationError err = deserializeJson(doc, body);
+  if (err) {
+    server.send(400, "text/plain", "Invalid JSON.");
+    return;
+  }
+  String error;
+  if (!applyImportedConfig(doc, error)) {
+    server.send(400, "text/plain", error);
+    return;
+  }
+  server.send(200, "text/plain", "Config imported.");
+}
+
+void tryImportConfigFromLittleFs() {
+  if (!littleFsMounted || !LittleFS.exists(IMPORT_CONFIG_PATH)) {
+    return;
+  }
+  File f = LittleFS.open(IMPORT_CONFIG_PATH, "r");
+  if (!f) {
+    Serial.println("[boot] import-config open failed");
+    return;
+  }
+  const String body = f.readString();
+  f.close();
+  if (body.length() == 0 || body.length() > 8192) {
+    Serial.println("[boot] import-config invalid size — removed");
+    LittleFS.remove(IMPORT_CONFIG_PATH);
+    return;
+  }
+  JsonDocument doc;
+  const DeserializationError err = deserializeJson(doc, body);
+  if (err) {
+    Serial.println("[boot] import-config invalid JSON — removed");
+    LittleFS.remove(IMPORT_CONFIG_PATH);
+    return;
+  }
+  String applyError;
+  if (applyImportedConfig(doc, applyError)) {
+    Serial.println("[boot] applied /import-config.json (one-shot)");
+    LittleFS.remove(IMPORT_CONFIG_PATH);
+    if (LittleFS.exists(IMPORT_CONFIG_FAILED_PATH)) {
+      LittleFS.remove(IMPORT_CONFIG_FAILED_PATH);
+    }
+  } else {
+    Serial.printf("[boot] import-config apply failed: %s\n", applyError.c_str());
+    LittleFS.remove(IMPORT_CONFIG_PATH);
+    File failed = LittleFS.open(IMPORT_CONFIG_FAILED_PATH, "w");
+    if (failed) {
+      failed.print(applyError);
+      failed.close();
+    }
+  }
 }
 
 void handleOtaStatus() {
@@ -2000,294 +2305,191 @@ void applyFactoryReset() {
   ESP.restart();
 }
 
-bool isBrightnessMenuItem() {
-  return activeMenuItem == MENU_TEXT_BRIGHT || activeMenuItem == MENU_BG_BRIGHT;
-}
-
-bool isBrightnessEditMode() {
-  return systemMode == MODE_EDIT_VALUE && isBrightnessMenuItem();
-}
-
-void adjustMenuBrightness(int dir) {
-  menuBrightnessPreview = true;
-  if (activeMenuItem == MENU_TEXT_BRIGHT) {
-    textBrightnessPercent = constrain(textBrightnessPercent + dir * MENU_BRIGHTNESS_STEP,
-                                    MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
-    pendingTextBrightness = textBrightnessPercent;
-  } else {
-    backgroundBrightnessPercent = constrain(backgroundBrightnessPercent + dir * MENU_BRIGHTNESS_STEP,
-                                           MENU_BRIGHTNESS_MIN, MENU_BRIGHTNESS_MAX);
-    pendingBgBrightness = backgroundBrightnessPercent;
-  }
-  applyDisplaySettings();
-}
-
 void handleButtons() {
   static bool lastUpState = HIGH;
   static bool lastSetState = HIGH;
   static bool lastDownState = HIGH;
-  static bool upActionHandled = false;
-  static bool setActionHandled = false;
-  static bool downActionHandled = false;
   static uint8_t upClickCount = 0;
   static uint8_t downClickCount = 0;
+  static uint8_t setClickCount = 0;
   static unsigned long upPendingUntilMs = 0;
   static unsigned long downPendingUntilMs = 0;
+  static unsigned long setPendingUntilMs = 0;
+  static unsigned long setHoldSinceMs = 0;
+  static bool setHoldConsumed = false;
+  static unsigned long lastDebounceTimeUp = 0;
+  static unsigned long lastDebounceTimeSet = 0;
+  static unsigned long lastDebounceTimeDown = 0;
+  static bool setStable = HIGH;
+  static bool upStable = HIGH;
+  static bool downStable = HIGH;
+
   bool readingUp = digitalRead(PIN_BUTTON_UP);
   bool readingSet = digitalRead(PIN_BUTTON_SET);
   bool readingDown = digitalRead(PIN_BUTTON_DOWN);
   unsigned long currentTime = millis();
-  const bool factoryResetCombo =
-    readingUp == LOW && readingSet == LOW && readingDown == LOW;
+  const bool factoryResetCombo = readingUp == LOW && readingDown == LOW;
   if (factoryResetCombo) {
     if (factoryResetButtonHoldSinceMs == 0) factoryResetButtonHoldSinceMs = currentTime;
     if (!factoryResetPending &&
         currentTime - factoryResetButtonHoldSinceMs >= FACTORY_RESET_BUTTON_HOLD_MS) {
       scheduleFactoryReset();
     }
+    upClickCount = 0;
+    downClickCount = 0;
+    setClickCount = 0;
+    setHoldSinceMs = 0;
+    setHoldConsumed = false;
     lastUpState = readingUp;
     lastSetState = readingSet;
     lastDownState = readingDown;
     return;
   }
   factoryResetButtonHoldSinceMs = 0;
-  static unsigned long lastDebounceTimeUp = 0;
-  static unsigned long lastDebounceTimeSet = 0;
-  static unsigned long lastDebounceTimeDown = 0;
-  const unsigned long DEBOUNCE_DELAY = 50;
-  if (systemMode != MODE_OPERATIONAL &&
-      currentTime - menuLastActivityMs >= MENU_TIMEOUT_MS) {
-    if (systemMode == MODE_EDIT_VALUE) {
-      if (isBrightnessMenuItem()) {
-        if (activeMenuItem == MENU_TEXT_BRIGHT) {
-          textBrightnessPercent = menuRevertTextBrightness;
-        } else {
-          backgroundBrightnessPercent = menuRevertBgBrightness;
-        }
-        applyDisplaySettings();
-        pendingTextBrightness = textBrightnessPercent;
-        pendingBgBrightness = backgroundBrightnessPercent;
-        menuBrightnessPreview = false;
-      }
-      systemMode = MODE_MENU;
-      menuLastActivityMs = currentTime;
-    } else {
-      pendingCameraNum = targetCameraNum;
-      pendingTextBrightness = textBrightnessPercent;
-      pendingBgBrightness = backgroundBrightnessPercent;
-      menuBrightnessPreview = false;
-      systemMode = MODE_OPERATIONAL;
-    }
-  }
-  if (systemMode != MODE_OPERATIONAL) {
-    upClickCount = 0;
-    downClickCount = 0;
-  }
-  if (readingUp == HIGH) upActionHandled = false;
-  if (readingDown == HIGH) downActionHandled = false;
+
   if (readingSet != lastSetState) {
     lastDebounceTimeSet = currentTime;
   }
-  if ((currentTime - lastDebounceTimeSet) > DEBOUNCE_DELAY) {
-    static unsigned long setPressStartMs = 0;
-    if (readingSet == HIGH) {
-      if (systemMode == MODE_OPERATIONAL && setPressStartMs != 0 && !setActionHandled &&
-          (currentTime - setPressStartMs) < MENU_ENTER_HOLD_MS) {
-        screensSwapped = !screensSwapped;
-        persistDisplaySettings();
-        applyDisplaySettings();
-        opSwapFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
-        setActionHandled = true;
-      }
-      setActionHandled = false;
-      setPressStartMs = 0;
-    } else {
-      if (setPressStartMs == 0) setPressStartMs = currentTime;
-      if (!setActionHandled) {
-        if (systemMode == MODE_OPERATIONAL) {
-          if (currentTime - setPressStartMs >= MENU_ENTER_HOLD_MS) {
-            systemMode = MODE_MENU;
-            activeMenuItem = MENU_HOTSPOT;
-            pendingCameraNum = targetCameraNum;
-            pendingTextBrightness = textBrightnessPercent;
-            pendingBgBrightness = backgroundBrightnessPercent;
-            menuBrightnessPreview = false;
-            menuLastActivityMs = currentTime;
-            setActionHandled = true;
-          }
-        } else if (systemMode == MODE_MENU) {
-          if (activeMenuItem == MENU_TEXT_BRIGHT) {
-            menuRevertTextBrightness = textBrightnessPercent;
-            menuRevertBgBrightness = backgroundBrightnessPercent;
-            pendingTextBrightness = textBrightnessPercent;
-            menuBrightnessPreview = true;
-            systemMode = MODE_EDIT_VALUE;
-            menuLastActivityMs = currentTime;
-            setActionHandled = true;
-          } else if (activeMenuItem == MENU_BG_BRIGHT) {
-            menuRevertTextBrightness = textBrightnessPercent;
-            menuRevertBgBrightness = backgroundBrightnessPercent;
-            pendingBgBrightness = backgroundBrightnessPercent;
-            menuBrightnessPreview = true;
-            systemMode = MODE_EDIT_VALUE;
-            menuLastActivityMs = currentTime;
-            setActionHandled = true;
-          } else if (activeMenuItem == MENU_HOTSPOT) {
-            if (captivePortalActive) {
-              stopHotspot();
-            } else {
-              enableHotspotFromMenu();
-            }
-            menuLastActivityMs = currentTime;
-            setActionHandled = true;
-          }
-        } else if (isBrightnessMenuItem()) {
-          saveSettings();
-          systemMode = MODE_MENU;
-          menuLastActivityMs = currentTime;
-          setActionHandled = true;
+  if ((currentTime - lastDebounceTimeSet) > BUTTON_CLICK_DEBOUNCE_MS &&
+      readingSet != setStable) {
+    const bool wasSet = setStable;
+    setStable = readingSet;
+    if (wasSet == HIGH && setStable == LOW) {
+      setHoldSinceMs = currentTime;
+      setHoldConsumed = false;
+    } else if (wasSet == LOW && setStable == HIGH) {
+      if (setHoldConsumed) {
+        setHoldSinceMs = 0;
+      } else if (fillLightActive) {
+        if (setClickCount == 0) {
+          setClickCount = 1;
+          setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+        } else {
+          setClickCount = 0;
+          fillMode = (fillMode == FILL_MODE_COLOUR) ? FILL_MODE_FX : FILL_MODE_COLOUR;
+          persistFillLightSettings();
         }
+      } else if (setClickCount == 0) {
+        setClickCount = 1;
+        setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+      } else if (setClickCount == 1) {
+        setClickCount = 2;
+        setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+      } else if (setClickCount == 2) {
+        setClickCount = 0;
+        if (captivePortalActive) {
+          stopHotspot();
+        } else {
+          enableHotspotFromButton();
+        }
+      }
+      setHoldSinceMs = 0;
+    }
+  }
+  if (setStable == LOW && !setHoldConsumed && setHoldSinceMs != 0 &&
+      currentTime - setHoldSinceMs >= FILL_LIGHT_HOLD_MS) {
+    setHoldConsumed = true;
+    setClickCount = 0;
+    setPendingUntilMs = 0;
+    upClickCount = 0;
+    downClickCount = 0;
+    toggleFillLightMode();
+  }
+
+  if (readingUp != lastUpState) {
+    lastDebounceTimeUp = currentTime;
+  }
+  if ((currentTime - lastDebounceTimeUp) > BUTTON_CLICK_DEBOUNCE_MS &&
+      readingUp != upStable) {
+    const bool wasUp = upStable;
+    upStable = readingUp;
+    if (wasUp == HIGH && upStable == LOW) {
+      if (upClickCount == 0) {
+        upClickCount = 1;
+        upPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+      } else if (fillLightActive) {
+        upClickCount = 0;
+        if (fillMode == FILL_MODE_COLOUR) {
+          fillColourIndex = (fillColourIndex + 1) % FILL_COLOUR_COUNT;
+        } else {
+          fillFxIndex = (fillFxIndex + 1) % FILL_FX_COUNT;
+        }
+        persistFillLightSettings();
+      } else {
+        upClickCount = 0;
+        cameraRotation = (cameraRotation + 1) % 4;
+        applyDisplaySettings();
+        persistDisplaySettings();
       }
     }
   }
-  if (systemMode == MODE_OPERATIONAL) {
-    static bool upStable = HIGH;
-    static bool downStable = HIGH;
 
-    if (readingUp != lastUpState) {
-      lastDebounceTimeUp = currentTime;
-    }
-    if ((currentTime - lastDebounceTimeUp) > BUTTON_CLICK_DEBOUNCE_MS &&
-        readingUp != upStable) {
-      const bool wasUp = upStable;
-      upStable = readingUp;
-      // Falling edge = one click (edge-based so fast doubles aren't merged).
-      if (wasUp == HIGH && upStable == LOW) {
-        if (upClickCount == 0) {
-          upClickCount = 1;
-          upPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+  if (readingDown != lastDownState) {
+    lastDebounceTimeDown = currentTime;
+  }
+  if ((currentTime - lastDebounceTimeDown) > BUTTON_CLICK_DEBOUNCE_MS &&
+      readingDown != downStable) {
+    const bool wasDown = downStable;
+    downStable = readingDown;
+    if (wasDown == HIGH && downStable == LOW) {
+      if (downClickCount == 0) {
+        downClickCount = 1;
+        downPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+      } else if (fillLightActive) {
+        downClickCount = 0;
+        if (fillMode == FILL_MODE_COLOUR) {
+          fillColourIndex = (fillColourIndex + FILL_COLOUR_COUNT - 1) % FILL_COLOUR_COUNT;
         } else {
-          upClickCount = 0;
-          cameraRotation = (cameraRotation + 1) % 4;
-          applyDisplaySettings();
-          persistDisplaySettings();
+          fillFxIndex = (fillFxIndex + FILL_FX_COUNT - 1) % FILL_FX_COUNT;
         }
+        persistFillLightSettings();
+      } else {
+        downClickCount = 0;
+        cameraRotation = (cameraRotation + 3) % 4;
+        applyDisplaySettings();
+        persistDisplaySettings();
       }
     }
+  }
 
-    if (readingDown != lastDownState) {
-      lastDebounceTimeDown = currentTime;
-    }
-    if ((currentTime - lastDebounceTimeDown) > BUTTON_CLICK_DEBOUNCE_MS &&
-        readingDown != downStable) {
-      const bool wasDown = downStable;
-      downStable = readingDown;
-      if (wasDown == HIGH && downStable == LOW) {
-        if (downClickCount == 0) {
-          downClickCount = 1;
-          downPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-        } else {
-          downClickCount = 0;
-          cameraRotation = (cameraRotation + 3) % 4;
-          applyDisplaySettings();
-          persistDisplaySettings();
-        }
-      }
-    }
-
-    // Resolve single-click only after edge handling so a 2nd tap in the same
-    // loop as the window expiry still becomes a double.
-    if (upClickCount == 1 && currentTime >= upPendingUntilMs) {
+  if (upClickCount == 1 && currentTime >= upPendingUntilMs) {
+    if (fillLightActive) {
+      fillBrightnessPct = constrain(fillBrightnessPct + FILL_BRIGHTNESS_STEP, 0, 100);
+      persistFillLightSettings();
+    } else {
       applyLocalCameraSelection(targetCameraNum - 1, "op up");
-      upClickCount = 0;
     }
-    if (downClickCount == 1 && currentTime >= downPendingUntilMs) {
+    upClickCount = 0;
+  }
+  if (downClickCount == 1 && currentTime >= downPendingUntilMs) {
+    if (fillLightActive) {
+      fillBrightnessPct = constrain(fillBrightnessPct - FILL_BRIGHTNESS_STEP, 0, 100);
+      persistFillLightSettings();
+    } else {
       applyLocalCameraSelection(targetCameraNum + 1, "op down");
-      downClickCount = 0;
     }
-  } else if (systemMode == MODE_MENU || systemMode == MODE_EDIT_VALUE) {
-    static unsigned long upPressStartMs = 0;
-    static unsigned long downPressStartMs = 0;
-    static bool upHoldAdjusting = false;
-    static bool downHoldAdjusting = false;
-    static unsigned long lastUpBrightRepeatMs = 0;
-    static unsigned long lastDownBrightRepeatMs = 0;
-
-    if (readingUp != lastUpState) {
-      lastDebounceTimeUp = currentTime;
-    }
-    if ((currentTime - lastDebounceTimeUp) > DEBOUNCE_DELAY) {
-      if (readingUp == HIGH) {
-        upHoldAdjusting = false;
-        upPressStartMs = 0;
-      } else if (isBrightnessEditMode()) {
-        if (upPressStartMs == 0) upPressStartMs = currentTime;
-        if (!upActionHandled) {
-          adjustMenuBrightness(-1);
-          menuLastActivityMs = currentTime;
-          upActionHandled = true;
-        } else if (currentTime - upPressStartMs >= MENU_BRIGHT_HOLD_MS) {
-          if (!upHoldAdjusting) {
-            upHoldAdjusting = true;
-            lastUpBrightRepeatMs = currentTime;
-          } else if (currentTime - lastUpBrightRepeatMs >= MENU_BRIGHT_REPEAT_MS) {
-            adjustMenuBrightness(-1);
-            lastUpBrightRepeatMs = currentTime;
-            menuLastActivityMs = currentTime;
-          }
-        }
-      } else if (systemMode == MODE_MENU && !upActionHandled) {
-        activeMenuItem = (activeMenuItem - 1 + MENU_COUNT) % MENU_COUNT;
-        menuLastActivityMs = currentTime;
-        upActionHandled = true;
+    downClickCount = 0;
+  }
+  if (setClickCount != 0 && currentTime >= setPendingUntilMs) {
+    if (fillLightActive) {
+      if (setClickCount == 1) {
+        fillFaceMask = static_cast<uint8_t>((fillFaceMask + 1) % 3);
+        persistFillLightSettings();
       }
+    } else if (setClickCount == 1) {
+      hideCameraNumber = !hideCameraNumber;
+      persistDisplaySettings();
+    } else if (setClickCount == 2) {
+      screensSwapped = !screensSwapped;
+      persistDisplaySettings();
+      applyDisplaySettings();
+      opSwapFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
     }
-    if (readingDown != lastDownState) {
-      lastDebounceTimeDown = currentTime;
-    }
-    if ((currentTime - lastDebounceTimeDown) > DEBOUNCE_DELAY) {
-      if (readingDown == HIGH) {
-        downHoldAdjusting = false;
-        downPressStartMs = 0;
-      } else if (isBrightnessEditMode()) {
-        if (downPressStartMs == 0) downPressStartMs = currentTime;
-        if (!downActionHandled) {
-          adjustMenuBrightness(1);
-          menuLastActivityMs = currentTime;
-          downActionHandled = true;
-        } else if (currentTime - downPressStartMs >= MENU_BRIGHT_HOLD_MS) {
-          if (!downHoldAdjusting) {
-            downHoldAdjusting = true;
-            lastDownBrightRepeatMs = currentTime;
-          } else if (currentTime - lastDownBrightRepeatMs >= MENU_BRIGHT_REPEAT_MS) {
-            adjustMenuBrightness(1);
-            lastDownBrightRepeatMs = currentTime;
-            menuLastActivityMs = currentTime;
-          }
-        }
-      } else if (systemMode == MODE_MENU && !downActionHandled) {
-        activeMenuItem = (activeMenuItem + 1) % MENU_COUNT;
-        menuLastActivityMs = currentTime;
-        downActionHandled = true;
-      }
-    }
+    setClickCount = 0;
   }
   lastUpState = readingUp;
   lastSetState = readingSet;
   lastDownState = readingDown;
-}
-
-void saveSettings() {
-  switch (activeMenuItem) {
-    case MENU_TEXT_BRIGHT:
-    case MENU_BG_BRIGHT:
-      persistDisplaySettings();
-      applyDisplaySettings();
-      menuBrightnessPreview = false;
-      break;
-    default:
-      break;
-  }
 }
 
 void setup() {
