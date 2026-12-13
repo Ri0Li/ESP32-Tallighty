@@ -3026,7 +3026,9 @@ void handleButtons() {
     opHotspotFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
   }
 
-  if (upClickCount == 1 && currentTime >= upPendingUntilMs) {
+  // Defer single-click actions until the button is released so a tally hotspot hold
+  // (1.5s) is not preceded by the double-click window timeout (500ms) while still held.
+  if (upClickCount == 1 && upStable == HIGH && currentTime >= upPendingUntilMs) {
     if (fillLightActive) {
       stepFillShortUpDown(1);
     } else {
@@ -3034,7 +3036,7 @@ void handleButtons() {
     }
     upClickCount = 0;
   }
-  if (downClickCount == 1 && currentTime >= downPendingUntilMs) {
+  if (downClickCount == 1 && downStable == HIGH && currentTime >= downPendingUntilMs) {
     if (fillLightActive) {
       stepFillShortUpDown(-1);
     } else {
@@ -3042,7 +3044,7 @@ void handleButtons() {
     }
     downClickCount = 0;
   }
-  if (setClickCount != 0 && currentTime >= setPendingUntilMs) {
+  if (setClickCount != 0 && setStable == HIGH && currentTime >= setPendingUntilMs) {
     if (fillLightActive) {
       if (setClickCount == 1) {
         fillFaceMask = FILL_FACE_NEXT[constrain(fillFaceMask, 0, 3)];
