@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="description" content="View, edit, and store Tallighty captive-portal JSON configs offline. Not a firmware flasher.">
+  <meta name="description" content="Simulate the Tallighty captive portal offline — edit settings, import/export tallighty-config JSON. Not a firmware flasher.">
   <title>Tallighty Config</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="app.css">
@@ -32,25 +32,25 @@
     <div class="portal">
       <section class="block glass">
         <h2 data-i="aboutTitle">About</h2>
-        <p class="hint" data-i="aboutHint">Offline helper for <code>tallighty-config</code> JSON from the device captive portal. This site does not flash firmware or talk to your ESP32.</p>
-        <p class="hint" data-i="deviceHint">To apply settings on a unit: join its setup hotspot, open the portal, use <strong>Config → Upload</strong> with the same JSON file.</p>
+        <p class="hint" data-i="aboutHint">Simulates the device setup portal in your browser: same sections and controls, backed by <code>tallighty-config</code> JSON. No firmware flashing, no ESP network calls.</p>
+        <p class="hint" data-i="deviceHint"></p>
       </section>
 
       <section class="block glass" id="loadSection">
-        <h2><span data-i="configTitle">Config file</span><span class="meta" id="fileMeta">—</span></h2>
-        <p class="hint" data-i="configHint">Pick an exported <code>tallighty-config-XXXXXX.json</code>, or load a copy saved in this browser.</p>
+        <h2><span data-i="configTitle">Import / export</span><span class="meta" id="fileMeta">—</span></h2>
+        <p class="hint" data-i="configHint">Import a device export to restore the simulator, or start fresh. Export when done as tallighty-config.json.</p>
         <div class="ota-row">
           <div class="field">
-            <label for="configFile" data-i="configFile">Config (.json)</label>
+            <label for="configFile" data-i="configFile">Import (.json)</label>
             <input type="file" id="configFile" accept=".json,application/json">
           </div>
-          <button type="button" id="loadFileBtn" class="btn go" data-i="loadFile">Load file</button>
-          <p id="statusLine" class="status" role="status" aria-live="polite"></p>
+          <button type="button" id="loadFileBtn" class="btn go" data-i="importFile">Import</button>
         </div>
         <div class="row-actions">
-          <button type="button" id="downloadBtn" class="btn go" disabled data-i="download">Download JSON</button>
-          <button type="button" id="saveBrowserBtn" class="btn ok" disabled data-i="saveBrowser">Save in browser</button>
+          <button type="button" id="newConfigBtn" class="btn" data-i="newConfig">New config</button>
+          <button type="button" id="exportBtn" class="btn go" data-i="exportJson">Export JSON</button>
         </div>
+        <p id="statusLine" class="status" role="status" aria-live="polite"></p>
         <div class="switches">
           <label>
             <span data-i="showSecrets">Show Wi‑Fi / hotspot passwords</span>
@@ -60,24 +60,187 @@
         <p id="secretWarn" class="warn" hidden data-i="secretWarn">Passwords are visible. Files contain secrets — share only with people you trust.</p>
       </section>
 
-      <section class="block glass" id="summarySection" hidden>
-        <h2 data-i="summaryTitle">Summary</h2>
+      <div id="settingsPanel" class="portal settings-panel" hidden>
+        <p class="hint settings-hint" data-i="settingsHint">Portal simulator — edits update the in-memory config. Export JSON to use on a device.</p>
+
+        <section class="block glass" id="wifiSection">
+          <h2><span data-i="wifi">Wi-Fi</span><span class="meta" id="wifiTileMeta">—</span></h2>
+          <div class="row2">
+            <div class="field">
+              <label for="ssid" data-i="wifiName">SSID</label>
+              <input id="ssid" name="ssid" maxlength="32" data-placeholder="ssidExample" placeholder="e.g. HomeWiFi" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="wifiPass" data-i="wifiPassword">Password</label>
+              <input type="password" id="wifiPass" name="pass" maxlength="63" autocomplete="new-password" data-placeholder="passExample" placeholder="e.g. password">
+            </div>
+          </div>
+        </section>
+
+        <section class="block glass" id="hotspotSection">
+          <h2><span data-i="hotspotTitle">Hotspot</span><span class="meta" id="hotspotTileMeta">—</span></h2>
+          <p class="hint" data-i="hotspotHint">Setup AP password. Must be 8–63 characters.</p>
+          <div class="field">
+            <label for="apPass" data-i="hotspotPassword">Password</label>
+            <input type="password" id="apPass" name="ap_pass" minlength="8" maxlength="63" autocomplete="new-password" data-placeholder="hotspotPassExample" placeholder="min. 8 characters">
+          </div>
+        </section>
+
+        <section class="block glass" id="serverSection">
+          <h2><span data-i="serverTitle">Server</span><span class="meta" id="serverTileMeta">—</span></h2>
+          <div class="field">
+            <label for="serverHost" data-i="serverHost">Host</label>
+            <input id="serverHost" name="server" maxlength="253" data-placeholder="serverExample" placeholder="e.g. 192.168.1.100">
+          </div>
+        </section>
+
+        <form id="displayForm">
+          <section class="block glass">
+            <h2 data-i="cameraNumber">Camera</h2>
+            <div class="step">
+              <button type="button" id="cameraDown" class="btn icon-only" data-aria="cameraDown" aria-label="Decrease camera number"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,13H5V11H19V13Z"/></svg></button>
+              <input id="camera" name="camera" type="number" min="1" max="10" value="1">
+              <button type="button" id="cameraUp" class="btn icon-only" data-aria="cameraUp" aria-label="Increase camera number"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/></svg></button>
+            </div>
+            <div class="switches">
+              <label>
+                <span data-i="hideCameraNumber">Hide number</span>
+                <input type="checkbox" id="hideCameraNumberCheck">
+              </label>
+              <label>
+                <span data-i="advancedCamera">Advanced 1–99</span>
+                <input type="checkbox" id="advancedCameraCheck">
+              </label>
+              <label>
+                <span data-i="talentFillAssist">Talent fill</span>
+                <input type="checkbox" id="talentFillAssistCheck">
+              </label>
+            </div>
+            <p class="hint" data-i="talentFillAssistHint">Operator: tally · Talent: white fill</p>
+          </section>
+
+          <section class="cc glass" aria-label="Display">
+            <button type="button" class="tile" id="rotateLeft" data-aria="rotateLeft" aria-label="Rotate left">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13,4.07V1L8.45,5.55L13,10V6.09C15.84,6.57 18,9.03 18,12C18,14.97 15.84,17.43 13,17.91V19.93C16.95,19.44 20,16.08 20,12C20,7.92 16.95,4.56 13,4.07M7.1,18.32C8.26,19.22 9.61,19.76 11,19.93V17.9C10.13,17.75 9.29,17.41 8.54,16.87L7.1,18.32M6.09,13H4.07C4.24,14.39 4.79,15.73 5.69,16.89L7.1,15.47C6.58,14.72 6.23,13.88 6.09,13M7.11,8.53L5.7,7.11C4.8,8.27 4.24,9.61 4.07,11H6.09C6.23,10.13 6.58,9.28 7.11,8.53Z"/></svg>
+              <span class="lbl" data-i="rotateLeft">Left</span>
+            </button>
+            <button type="button" class="tile" id="rotateRight" data-aria="rotateRight" aria-label="Rotate right">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.89,15.5L18.31,16.89C19.21,15.73 19.76,14.39 19.93,13H17.91C17.77,13.87 17.43,14.72 16.89,15.5M13,17.9V19.92C14.39,19.75 15.74,19.21 16.9,18.31L15.46,16.87C14.71,17.41 13.87,17.76 13,17.9M19.93,11C19.76,9.61 19.21,8.27 18.31,7.11L16.89,8.53C17.43,9.28 17.77,10.13 17.91,11M15.55,5.55L11,1V4.07C7.06,4.56 4,7.92 4,12C4,16.08 7.05,19.44 11,19.93V17.91C8.16,17.43 6,14.97 6,12C6,9.03 8.16,6.57 11,6.09V10L15.55,5.55Z"/></svg>
+              <span class="lbl" data-i="rotateRight">Right</span>
+            </button>
+            <button type="button" class="tile" id="toggleScreenSwap" data-aria="swapScreens" aria-label="Flip">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z"/></svg>
+              <span class="lbl btn-label" data-i="swapScreens">Flip</span>
+            </button>
+            <button type="button" class="tile" id="resetRotation" data-aria="resetRotation" aria-label="Reset">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
+              <span class="lbl btn-label" data-i="resetRotation">Reset</span>
+            </button>
+          </section>
+
+          <section class="bright glass" aria-label="Brightness">
+            <div class="bright-head">
+              <span data-i="brightnessTitle">Brightness</span>
+              <label class="bright-test" title="Device only">
+                <span data-i="brightnessTest">Test</span>
+                <input type="checkbox" id="brightnessTest" disabled aria-disabled="true">
+              </label>
+            </div>
+            <p class="hint" data-i="brightnessWebHint">Live LED preview is only available on the device captive portal.</p>
+            <div class="bright-faces">
+              <p class="face-title" data-i="cameraFace">Operator</p>
+              <p class="face-title" data-i="talentFace">Talent</p>
+              <div class="face-pills">
+                <div class="pill" id="camTextBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="camTextBrightLabel" data-i="textBrightness">Aa</span>
+                  <output id="camTextBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
+                  <input id="camTextBrightness" name="cam_text_brightness" type="range" min="0" max="100" value="5" aria-labelledby="camTextBrightLabel">
+                </div>
+                <div class="pill" id="camBgBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="camBgBrightLabel" data-i="backgroundBrightness">Bg</span>
+                  <output id="camBgBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10H15V22H3V10M7 6H19V18H17V8H7V6Z"/></svg></span>
+                  <input id="camBgBrightness" name="cam_bg_brightness" type="range" min="0" max="100" value="5" aria-labelledby="camBgBrightLabel">
+                </div>
+              </div>
+              <div class="face-pills">
+                <div class="pill" id="talTextBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="talTextBrightLabel" data-i="textBrightness">Aa</span>
+                  <output id="talTextBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
+                  <input id="talTextBrightness" name="tal_text_brightness" type="range" min="0" max="100" value="5" aria-labelledby="talTextBrightLabel">
+                </div>
+                <div class="pill" id="talBgBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="talBgBrightLabel" data-i="backgroundBrightness">Bg</span>
+                  <output id="talBgBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10H15V22H3V10M7 6H19V18H17V8H7V6Z"/></svg></span>
+                  <input id="talBgBrightness" name="tal_bg_brightness" type="range" min="0" max="100" value="5" aria-labelledby="talBgBrightLabel">
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="block glass" id="fillSection">
+            <h2 data-i="fillTitle">Fill light</h2>
+            <div class="field">
+              <label for="fillBrightness" data-i="fillBrightness">Brightness</label>
+              <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="50">
+              <output id="fillBrightnessValue" class="range-out">50%</output>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label for="fillFaces" data-i="fillFaces">Faces</label>
+                <select id="fillFaces" name="fill_faces">
+                  <option value="0" data-i="fillFaceOperator">Operator</option>
+                  <option value="1" data-i="fillFaceTalent">Talent</option>
+                  <option value="2" data-i="fillFaceBoth">Both</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="fillMode" data-i="fillMode">Mode</label>
+                <select id="fillMode" name="fill_mode">
+                  <option value="0" data-i="fillModeColour">Colour</option>
+                  <option value="1" data-i="fillModeFx">FX</option>
+                </select>
+              </div>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label for="fillColour" data-i="fillColour">Colour</label>
+                <select id="fillColour" name="fill_colour"></select>
+              </div>
+              <div class="field">
+                <label for="fillFx" data-i="fillFx">Effect</label>
+                <select id="fillFx" name="fill_fx"></select>
+              </div>
+            </div>
+          </section>
+
+          <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
+          <input id="advancedCamera" name="advanced_camera" type="hidden" value="0">
+          <input id="talentFillAssist" name="talent_fill" type="hidden" value="0">
+          <input id="rotation" name="rotation" type="hidden" value="0">
+          <input id="screenSwap" name="screen_swap" type="hidden" value="0">
+        </form>
+      </div>
+
+      <details class="block glass menu" id="summarySection">
+        <summary data-i="summaryTitle">Summary</summary>
         <ul class="summary" id="summaryList"></ul>
-      </section>
+      </details>
 
       <details class="block glass menu" id="editSection">
-        <summary data-i="editTitle">Edit JSON</summary>
+        <summary data-i="editTitle">Advanced: raw JSON</summary>
         <p class="hint" data-i="editHint">Advanced: edit the raw export. Must keep <code>format: &quot;tallighty-config&quot;</code>.</p>
         <textarea id="jsonEdit" class="json-edit" spellcheck="false" disabled></textarea>
         <button type="button" id="applyEditBtn" class="btn ok" disabled data-i="applyEdit">Apply edits</button>
       </details>
 
-      <section class="block glass" id="storedSection">
-        <h2 data-i="storedTitle">Saved in this browser</h2>
-        <p class="hint" data-i="storedHint">Configs stay in localStorage on this device only — not uploaded to Cloudflare.</p>
-        <div id="storedList" class="stored-list"></div>
-        <button type="button" id="clearStoredBtn" class="btn bad" hidden data-i="clearStored">Clear all saved</button>
-      </section>
     </div>
 
     <footer class="footer">

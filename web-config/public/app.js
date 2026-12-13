@@ -1,46 +1,127 @@
-const STORAGE_KEY = "tallighty-config:library";
 const THEME_KEY = "tallighty-config:theme";
 const LANG_KEY = "tallighty-config:lang";
+
+const FILL_COLOUR_KEYS = [
+  "fillColWhite",
+  "fillColWarm",
+  "fillColRed",
+  "fillColOrange",
+  "fillColYellow",
+  "fillColGreen",
+  "fillColCyan",
+  "fillColBlue",
+  "fillColMagenta",
+];
+
+const FILL_FX_KEYS = [
+  "fillFxBreathe",
+  "fillFxStrobe",
+  "fillFxRainbow",
+  "fillFxSparkle",
+  "fillFxScanner",
+  "fillFxWave",
+  "fillFxChase",
+  "fillFxFire",
+  "fillFxRipple",
+  "fillFxComet",
+  "fillFxTwinkle",
+  "fillFxHueCycle",
+];
 
 const I18N = {
   en: {
     title: "Tallighty Config",
+    language: "Language",
+    themeToggle: "Theme",
     aboutTitle: "About",
     aboutHint:
-      "Offline helper for tallighty-config JSON from the device captive portal. This site does not flash firmware or talk to your ESP32.",
+      "Simulates the device setup portal in your browser: same sections and controls, backed by tallighty-config JSON. No firmware flashing, no ESP network calls.",
     deviceHint:
-      "To apply settings on a unit: join its setup hotspot, open the portal, use Config → Upload with the same JSON file.",
-    configTitle: "Config file",
-    configHint: "Pick an exported tallighty-config-XXXXXX.json, or load a copy saved in this browser.",
-    configFile: "Config (.json)",
-    loadFile: "Load file",
-    download: "Download JSON",
-    saveBrowser: "Save in browser",
+      "To apply on hardware: captive portal <strong>Config → Upload</strong>, or scripts/flash-with-config.sh with the exported JSON.",
+    configTitle: "Import / export",
+    configHint:
+      "Import a device export to restore the simulator, or start fresh. Export when done as tallighty-config.json.",
+    configFile: "Import (.json)",
+    importFile: "Import",
+    exportJson: "Export JSON",
+    newConfig: "New config",
     showSecrets: "Show Wi‑Fi / hotspot passwords",
     secretWarn: "Passwords are visible. Files contain secrets — share only with people you trust.",
+    settingsHint: "Portal simulator — edits update the in-memory config. Export JSON to use on a device.",
     summaryTitle: "Summary",
-    editTitle: "Edit JSON",
-    editHint: 'Advanced: edit the raw export. Must keep format: "tallighty-config".',
-    applyEdit: "Apply edits",
-    storedTitle: "Saved in this browser",
-    storedHint: "Configs stay in localStorage on this device only — not uploaded to Cloudflare.",
-    clearStored: "Clear all saved",
-    load: "Load",
-    remove: "Remove",
-    emptyStored: "No saved configs yet.",
+    editTitle: "Advanced: raw JSON",
+    editHint: 'Power users only. Must keep format: "tallighty-config". Applying refreshes all form fields.',
+    applyEdit: "Apply to forms",
     pickFile: "Choose a .json file first.",
     invalidJson: "Invalid JSON.",
     invalidFormat: 'Expected format "tallighty-config".',
     unsupportedVersion: "Unsupported config version.",
-    loaded: "Config loaded.",
-    saved: "Saved in this browser.",
-    downloaded: "Download started.",
-    applied: "Edits applied.",
-    cleared: "Cleared saved configs.",
-    confirmClear: "Remove all configs saved in this browser?",
-    confirmRemove: "Remove this saved config?",
-    apSuffix: "Hotspot id",
+    loaded: "Config imported — forms updated.",
+    newCreated: "Blank config ready.",
+    exported: "Export started.",
+    applied: "JSON applied to forms.",
+    confirmNew: "Reset simulator to blank defaults? Unsaved edits will be lost.",
     firmware: "Firmware",
+    wifi: "Wi-Fi",
+    wifiName: "SSID",
+    wifiPassword: "Password",
+    ssidExample: "e.g. HomeWiFi",
+    passExample: "e.g. password",
+    hotspotTitle: "Hotspot",
+    hotspotHint: "Setup AP password. Must be 8–63 characters.",
+    hotspotPassword: "Password",
+    hotspotPassExample: "min. 8 characters",
+    serverTitle: "Server",
+    serverHost: "Host",
+    serverExample: "e.g. 192.168.1.100",
+    cameraNumber: "Camera",
+    hideCameraNumber: "Hide number",
+    advancedCamera: "Advanced 1–99",
+    talentFillAssist: "Talent fill",
+    talentFillAssistHint: "Operator: tally · Talent: white fill",
+    textBrightness: "Aa",
+    backgroundBrightness: "Bg",
+    brightnessTitle: "Brightness",
+    brightnessTest: "Test",
+    brightnessWebHint: "Live LED preview is only available on the device captive portal.",
+    cameraFace: "Operator",
+    talentFace: "Talent",
+    rotateLeft: "Left",
+    rotateRight: "Right",
+    resetRotation: "Reset",
+    swapScreens: "Flip",
+    fillTitle: "Fill light",
+    fillBrightness: "Brightness",
+    fillFaces: "Faces",
+    fillFaceOperator: "Operator",
+    fillFaceTalent: "Talent",
+    fillFaceBoth: "Both",
+    fillMode: "Mode",
+    fillModeColour: "Colour",
+    fillModeFx: "FX",
+    fillColour: "Colour",
+    fillFx: "Effect",
+    fillColWhite: "White",
+    fillColWarm: "Warm white",
+    fillColRed: "Red",
+    fillColOrange: "Orange",
+    fillColYellow: "Yellow",
+    fillColGreen: "Green",
+    fillColCyan: "Cyan",
+    fillColBlue: "Blue",
+    fillColMagenta: "Magenta",
+    fillFxBreathe: "Breathe",
+    fillFxStrobe: "Strobe",
+    fillFxRainbow: "Rainbow",
+    fillFxSparkle: "Sparkle",
+    fillFxScanner: "Scanner",
+    fillFxWave: "Wave",
+    fillFxChase: "Chase",
+    fillFxFire: "Fire",
+    fillFxRipple: "Ripple",
+    fillFxComet: "Comet",
+    fillFxTwinkle: "Twinkle",
+    fillFxHueCycle: "Hue cycle",
     wifiSsid: "Wi‑Fi SSID",
     wifiPass: "Wi‑Fi password",
     hotspotPass: "Hotspot password",
@@ -51,44 +132,106 @@ const I18N = {
     hideCam: "Hide camera #",
     advancedCam: "Advanced camera",
     talentFill: "Talent fill",
-    fillBrightness: "Fill brightness",
+    fillFacesSummary: "Fill faces",
+    fillModeSummary: "Fill mode",
+    yes: "Yes",
+    no: "No",
+    notSet: "—",
+    cameraDown: "Decrease camera number",
+    cameraUp: "Increase camera number",
   },
   zh: {
-    title: "Tallighty 設定檔",
+    title: "Tallighty 設定模擬",
+    language: "語言",
+    themeToggle: "主題",
     aboutTitle: "說明",
-    aboutHint: "離線檢視／編輯 captive portal 匯出的 tallighty-config JSON。此網站不會燒錄韌體，也不會連線 ESP32。",
-    deviceHint: "要在裝置上套用：連上設備熱點、開啟 portal，在「設定檔 → 上傳」選同一個 JSON。",
-    configTitle: "設定檔",
-    configHint: "選擇 tallighty-config-XXXXXX.json，或從瀏覽器已儲存的清單載入。",
-    configFile: "設定檔 (.json)",
-    loadFile: "載入檔案",
-    download: "下載 JSON",
-    saveBrowser: "儲存到瀏覽器",
+    aboutHint:
+      "在瀏覽器模擬裝置設定 portal：相同版面與欄位，以 tallighty-config JSON 儲存。不燒錄韌體、不連線 ESP。",
+    deviceHint:
+      "套用至硬體：captive portal「<strong>設定檔 → 上傳</strong>」，或 scripts/flash-with-config.sh。",
+    configTitle: "匯入／匯出",
+    configHint: "匯入裝置匯出檔以還原模擬器，或重新開始。完成後匯出為 tallighty-config.json。",
+    configFile: "匯入 (.json)",
+    importFile: "匯入",
+    exportJson: "匯出 JSON",
+    newConfig: "新設定",
     showSecrets: "顯示 Wi‑Fi／熱點密碼",
     secretWarn: "密碼已顯示。檔案含機密 — 請只分享給信任對象。",
+    settingsHint: "Portal 模擬器 — 編輯會更新記憶體內設定。匯出 JSON 供裝置使用。",
     summaryTitle: "摘要",
-    editTitle: "編輯 JSON",
-    editHint: '進階：編輯原始匯出。必須保留 format: "tallighty-config"。',
-    applyEdit: "套用編輯",
-    storedTitle: "此瀏覽器已儲存",
-    storedHint: "僅存在本機 localStorage，不會上傳到 Cloudflare。",
-    clearStored: "清除全部",
-    load: "載入",
-    remove: "移除",
-    emptyStored: "尚無儲存的設定檔。",
+    editTitle: "進階：原始 JSON",
+    editHint: '進階使用者。須保留 format: "tallighty-config"。套用後會更新所有表單。',
+    applyEdit: "套用到表單",
     pickFile: "請先選擇 .json 檔案。",
     invalidJson: "JSON 無效。",
     invalidFormat: '需要 format: "tallighty-config"。',
     unsupportedVersion: "不支援的設定版本。",
-    loaded: "已載入設定。",
-    saved: "已儲存到瀏覽器。",
-    downloaded: "已開始下載。",
-    applied: "已套用編輯。",
-    cleared: "已清除儲存項目。",
-    confirmClear: "清除此瀏覽器所有已儲存設定？",
-    confirmRemove: "移除此筆儲存？",
-    apSuffix: "熱點代號",
+    loaded: "已匯入 — 表單已更新。",
+    newCreated: "已建立空白設定。",
+    exported: "已開始匯出。",
+    applied: "JSON 已套用到表單。",
+    confirmNew: "重設為空白預設？未匯出的變更將會遺失。",
     firmware: "韌體",
+    wifi: "Wi-Fi",
+    wifiName: "SSID",
+    wifiPassword: "密碼",
+    ssidExample: "例如 HomeWiFi",
+    passExample: "例如 password",
+    hotspotTitle: "熱點",
+    hotspotHint: "設定熱點密碼。須為 8–63 字元。",
+    hotspotPassword: "密碼",
+    hotspotPassExample: "至少 8 字元",
+    serverTitle: "伺服器",
+    serverHost: "主機",
+    serverExample: "例如 192.168.1.100",
+    cameraNumber: "機號",
+    hideCameraNumber: "隱藏號碼",
+    advancedCamera: "進階 1–99",
+    talentFillAssist: "人才補光",
+    talentFillAssistHint: "操作員：tally · 人才：白光補光",
+    textBrightness: "Aa",
+    backgroundBrightness: "底",
+    brightnessTitle: "亮度",
+    brightnessTest: "試燈",
+    brightnessWebHint: "即時 LED 預覽僅在裝置 captive portal 可用。",
+    cameraFace: "操作員",
+    talentFace: "人才面",
+    rotateLeft: "左",
+    rotateRight: "右",
+    resetRotation: "重設",
+    swapScreens: "調轉",
+    fillTitle: "補光燈",
+    fillBrightness: "亮度",
+    fillFaces: "面",
+    fillFaceOperator: "操作員",
+    fillFaceTalent: "人才",
+    fillFaceBoth: "兩面",
+    fillMode: "模式",
+    fillModeColour: "顏色",
+    fillModeFx: "效果",
+    fillColour: "顏色",
+    fillFx: "效果",
+    fillColWhite: "白",
+    fillColWarm: "暖白",
+    fillColRed: "紅",
+    fillColOrange: "橙",
+    fillColYellow: "黃",
+    fillColGreen: "綠",
+    fillColCyan: "青",
+    fillColBlue: "藍",
+    fillColMagenta: "紫紅",
+    fillFxBreathe: "呼吸",
+    fillFxStrobe: "閃爍",
+    fillFxRainbow: "彩虹",
+    fillFxSparkle: "火花",
+    fillFxScanner: "掃描",
+    fillFxWave: "波浪",
+    fillFxChase: "追逐",
+    fillFxFire: "火焰",
+    fillFxRipple: "漣漪",
+    fillFxComet: "彗星",
+    fillFxTwinkle: "閃爍星",
+    fillFxHueCycle: "色相循環",
     wifiSsid: "Wi‑Fi 名稱",
     wifiPass: "Wi‑Fi 密碼",
     hotspotPass: "熱點密碼",
@@ -98,13 +241,20 @@ const I18N = {
     screenSwap: "螢幕對調",
     hideCam: "隱藏機位",
     advancedCam: "進階機位",
-    talentFill: "Talent 補光",
-    fillBrightness: "補光亮度",
+    talentFill: "人才補光",
+    fillFacesSummary: "補光面",
+    fillModeSummary: "補光模式",
+    yes: "是",
+    no: "否",
+    notSet: "—",
+    cameraDown: "減少機號",
+    cameraUp: "增加機號",
   },
 };
 
 /** @type {object | null} */
 let currentConfig = null;
+let formSyncPause = 0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -113,20 +263,82 @@ function tr(key) {
   return I18N[lang]?.[key] ?? I18N.en[key] ?? key;
 }
 
+function withCodeHtml(text) {
+  return text
+    .replace(/tallighty-config\.json/g, "<code>tallighty-config.json</code>")
+    .replace(/scripts\/flash-with-config\.sh/g, "<code>scripts/flash-with-config.sh</code>")
+    .replace(/tallighty-config/g, "<code>tallighty-config</code>");
+}
+
 function applyI18n() {
+  document.documentElement.lang = $("language")?.value === "zh" ? "zh-Hant" : "en";
   document.querySelectorAll("[data-i]").forEach((el) => {
     const key = el.getAttribute("data-i");
-    if (!key) return;
+    if (!key || el.tagName === "OPTION") return;
     const text = tr(key);
-    if (el.tagName === "BUTTON") {
+    if (el.tagName === "BUTTON" && !el.querySelector(".btn-label")) {
+      el.textContent = text;
+    } else if (el.classList.contains("lbl") || el.classList.contains("cap")) {
       el.textContent = text;
     } else {
-      el.innerHTML = text
-        .replace(/tallighty-config/g, "<code>tallighty-config</code>")
-        .replace(/tallighty-config-XXXXXX\.json/g, "<code>tallighty-config-XXXXXX.json</code>");
+      el.innerHTML = withCodeHtml(text);
     }
   });
+  document.querySelectorAll("[data-placeholder]").forEach((el) => {
+    el.placeholder = tr(el.getAttribute("data-placeholder"));
+  });
+  document.querySelectorAll("[data-aria]").forEach((el) => {
+    const t = tr(el.getAttribute("data-aria"));
+    el.setAttribute("aria-label", t);
+    el.setAttribute("title", t);
+  });
   document.title = tr("title");
+  $("themeToggle")?.setAttribute("aria-label", tr("themeToggle"));
+  populateFillOptionLabels();
+  renderSummary();
+}
+
+function defaultConfig() {
+  return {
+    format: "tallighty-config",
+    version: 1,
+    firmware: "",
+    wifi: { ssid: "", pass: "" },
+    hotspot: { pass: "" },
+    server: { ip: "" },
+    display: {
+      camera: 1,
+      camTextBrightness: 5,
+      camBgBrightness: 5,
+      talTextBrightness: 5,
+      talBgBrightness: 5,
+      rotation: 0,
+      screenSwap: false,
+      hideCameraNumber: false,
+      advancedCamera: false,
+      talentFillAssist: false,
+    },
+    fill: {
+      brightness: 50,
+      faces: 2,
+      mode: 0,
+      colour: 0,
+      fx: 0,
+    },
+  };
+}
+
+function normalizeConfig(cfg) {
+  if (!cfg || typeof cfg !== "object") return defaultConfig();
+  cfg.format = "tallighty-config";
+  cfg.version = cfg.version ?? 1;
+  cfg.wifi = cfg.wifi && typeof cfg.wifi === "object" ? cfg.wifi : {};
+  cfg.hotspot = cfg.hotspot && typeof cfg.hotspot === "object" ? cfg.hotspot : {};
+  cfg.server = cfg.server && typeof cfg.server === "object" ? cfg.server : {};
+  cfg.display = cfg.display && typeof cfg.display === "object" ? cfg.display : {};
+  cfg.fill = cfg.fill && typeof cfg.fill === "object" ? cfg.fill : {};
+  delete cfg.apSuffix;
+  return cfg;
 }
 
 function setStatus(message, ok) {
@@ -144,29 +356,235 @@ function validateConfig(obj) {
   return null;
 }
 
-function exportFilename(cfg) {
-  const suffix = cfg?.apSuffix || "";
-  return suffix ? `tallighty-config-${suffix}.json` : "tallighty-config.json";
-}
-
-function maskSecret(value, show) {
-  if (show || value == null || value === "") return String(value ?? "—");
-  return "••••••••";
+function exportFilename() {
+  return "tallighty-config.json";
 }
 
 function boolLabel(v) {
-  return v ? "Yes" : "No";
+  return v ? tr("yes") : tr("no");
+}
+
+function maskSecret(value, show) {
+  if (show || value == null || value === "") return String(value ?? tr("notSet"));
+  return "••••••••";
+}
+
+function fillFaceLabel(faces) {
+  const map = { 0: tr("fillFaceOperator"), 1: tr("fillFaceTalent"), 2: tr("fillFaceBoth") };
+  return map[faces] ?? String(faces);
+}
+
+function fillModeLabel(mode) {
+  return mode === 1 ? tr("fillModeFx") : tr("fillModeColour");
+}
+
+function updateConnectivityTiles() {
+  const ssid = ($("ssid")?.value || "").trim();
+  const server = ($("serverHost")?.value || "").trim();
+  const apPass = ($("apPass")?.value || "").trim();
+  if ($("wifiTileMeta")) $("wifiTileMeta").textContent = ssid || tr("notSet");
+  if ($("serverTileMeta")) $("serverTileMeta").textContent = server || tr("notSet");
+  if ($("hotspotTileMeta")) $("hotspotTileMeta").textContent = apPass || tr("notSet");
+  $("wifiSection")?.classList.toggle("on", !!ssid);
+  $("serverSection")?.classList.toggle("on", !!server);
+  $("hotspotSection")?.classList.toggle("on", apPass.length >= 8);
+}
+
+function applyPasswordVisibility() {
+  const show = $("showSecrets").checked;
+  const type = show ? "text" : "password";
+  $("wifiPass").type = type;
+  $("apPass").type = type;
+  $("secretWarn").hidden = !show;
+}
+
+function cameraMax() {
+  return $("advancedCamera")?.value === "1" ? 99 : 10;
+}
+
+function syncCameraBounds() {
+  const cam = $("camera");
+  if (!cam) return;
+  const max = cameraMax();
+  cam.max = String(max);
+  let v = Number(cam.value) || 1;
+  if (v > max) {
+    v = max;
+    cam.value = String(v);
+  }
+  if (v < 1) cam.value = "1";
+}
+
+function syncCameraFlags() {
+  const adv = $("advancedCameraCheck").checked;
+  $("advancedCamera").value = adv ? "1" : "0";
+  if (adv) {
+    $("hideCameraNumberCheck").checked = true;
+    $("hideCameraNumberCheck").disabled = true;
+  } else {
+    $("hideCameraNumberCheck").disabled = false;
+  }
+  $("hideCameraNumber").value = $("hideCameraNumberCheck").checked ? "1" : "0";
+  $("talentFillAssist").value = $("talentFillAssistCheck").checked ? "1" : "0";
+  syncCameraBounds();
+}
+
+function updateScreenSwapButton() {
+  const on = $("screenSwap").value === "1";
+  const b = $("toggleScreenSwap");
+  if (!b) return;
+  b.classList.toggle("ghost", !on);
+  b.classList.toggle("success", on);
+  b.classList.toggle("on", on);
+}
+
+function updateBrightnessOutputs() {
+  const pairs = [
+    ["camTextBrightness", "camTextBrightnessValue", "camTextBrightPill"],
+    ["camBgBrightness", "camBgBrightnessValue", "camBgBrightPill"],
+    ["talTextBrightness", "talTextBrightnessValue", "talTextBrightPill"],
+    ["talBgBrightness", "talBgBrightnessValue", "talBgBrightPill"],
+  ];
+  for (const [id, outId, pillId] of pairs) {
+    const el = $(id);
+    if (!el) continue;
+    $(outId).textContent = `${el.value}%`;
+    $(pillId)?.style.setProperty("--v", el.value);
+  }
+  const fb = $("fillBrightness");
+  if (fb) $("fillBrightnessValue").textContent = `${fb.value}%`;
+}
+
+function syncFillModeUi() {
+  const modeFx = $("fillMode").value === "1";
+  $("fillColour").disabled = modeFx;
+  $("fillFx").disabled = !modeFx;
+}
+
+function populateFillSelects() {
+  const colourSel = $("fillColour");
+  const fxSel = $("fillFx");
+  if (!colourSel || !fxSel) return;
+  const colVal = colourSel.value || "0";
+  const fxVal = fxSel.value || "0";
+  colourSel.replaceChildren();
+  FILL_COLOUR_KEYS.forEach((key, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.dataset.i = key;
+    o.textContent = tr(key);
+    colourSel.appendChild(o);
+  });
+  fxSel.replaceChildren();
+  FILL_FX_KEYS.forEach((key, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.dataset.i = key;
+    o.textContent = tr(key);
+    fxSel.appendChild(o);
+  });
+  colourSel.value = colVal;
+  fxSel.value = fxVal;
+}
+
+function populateFillOptionLabels() {
+  $("fillColour")?.querySelectorAll("option").forEach((o) => {
+    if (o.dataset.i) o.textContent = tr(o.dataset.i);
+  });
+  $("fillFx")?.querySelectorAll("option").forEach((o) => {
+    if (o.dataset.i) o.textContent = tr(o.dataset.i);
+  });
+  ["fillFaceOperator", "fillFaceTalent", "fillFaceBoth"].forEach((key, i) => {
+    const opt = $(`fillFaces`)?.querySelector(`option[value="${i}"]`);
+    if (opt) opt.textContent = tr(key);
+  });
+}
+
+function configToForm() {
+  formSyncPause++;
+  const cfg = normalizeConfig(currentConfig);
+  const d = cfg.display;
+  const fill = cfg.fill;
+  $("ssid").value = cfg.wifi.ssid || "";
+  $("wifiPass").value = cfg.wifi.pass || "";
+  $("apPass").value = cfg.hotspot.pass || "";
+  $("serverHost").value = cfg.server.ip || "";
+
+  $("camera").value = String(d.camera ?? 1);
+  $("advancedCameraCheck").checked = !!d.advancedCamera;
+  $("hideCameraNumberCheck").checked = !!d.hideCameraNumber || !!d.advancedCamera;
+  $("talentFillAssistCheck").checked = !!d.talentFillAssist;
+  syncCameraFlags();
+
+  $("camTextBrightness").value = String(d.camTextBrightness ?? 5);
+  $("camBgBrightness").value = String(d.camBgBrightness ?? 5);
+  $("talTextBrightness").value = String(d.talTextBrightness ?? 5);
+  $("talBgBrightness").value = String(d.talBgBrightness ?? 5);
+
+  $("rotation").value = String(d.rotation ?? 0);
+  $("screenSwap").value = d.screenSwap ? "1" : "0";
+  updateScreenSwapButton();
+
+  $("fillBrightness").value = String(fill.brightness ?? 50);
+  $("fillFaces").value = String(fill.faces ?? 2);
+  $("fillMode").value = String(fill.mode ?? 0);
+  populateFillSelects();
+  $("fillColour").value = String(fill.colour ?? 0);
+  $("fillFx").value = String(fill.fx ?? 0);
+  syncFillModeUi();
+  updateBrightnessOutputs();
+  updateConnectivityTiles();
+  applyPasswordVisibility();
+  formSyncPause--;
+}
+
+function syncFormToConfig() {
+  if (formSyncPause > 0 || !currentConfig) return;
+  syncCameraFlags();
+  const cfg = normalizeConfig(currentConfig);
+
+  cfg.wifi.ssid = $("ssid").value.trim();
+  cfg.wifi.pass = $("wifiPass").value;
+  cfg.hotspot.pass = $("apPass").value;
+  cfg.server.ip = $("serverHost").value.trim();
+
+  const d = cfg.display;
+  d.camera = Number($("camera").value) || 1;
+  d.camTextBrightness = Number($("camTextBrightness").value) || 0;
+  d.camBgBrightness = Number($("camBgBrightness").value) || 0;
+  d.talTextBrightness = Number($("talTextBrightness").value) || 0;
+  d.talBgBrightness = Number($("talBgBrightness").value) || 0;
+  d.rotation = Number($("rotation").value) || 0;
+  d.screenSwap = $("screenSwap").value === "1";
+  d.hideCameraNumber = $("hideCameraNumber").value === "1";
+  d.advancedCamera = $("advancedCamera").value === "1";
+  d.talentFillAssist = $("talentFillAssist").value === "1";
+
+  const fill = cfg.fill;
+  fill.brightness = Number($("fillBrightness").value) || 0;
+  fill.faces = Number($("fillFaces").value) || 0;
+  fill.mode = Number($("fillMode").value) || 0;
+  fill.colour = Number($("fillColour").value) || 0;
+  fill.fx = Number($("fillFx").value) || 0;
+
+  currentConfig = cfg;
+  $("fileMeta").textContent = exportFilename(cfg);
+  const err = validateConfig(cfg);
+  $("exportBtn").disabled = !!err;
+  $("jsonEdit").disabled = !!err;
+  $("applyEditBtn").disabled = !!err;
+  if (!err) $("jsonEdit").value = JSON.stringify(cfg, null, 2);
+  renderSummary();
+  updateConnectivityTiles();
 }
 
 function renderSummary() {
-  const section = $("summarySection");
   const list = $("summaryList");
-  list.replaceChildren();
-  if (!currentConfig) {
-    section.hidden = true;
+  if (!list || !currentConfig) {
+    list?.replaceChildren();
     return;
   }
-  section.hidden = false;
+  list.replaceChildren();
   const show = $("showSecrets").checked;
   const d = currentConfig.display || {};
   const wifi = currentConfig.wifi || {};
@@ -175,19 +593,20 @@ function renderSummary() {
   const fill = currentConfig.fill || {};
 
   const rows = [
-    [tr("apSuffix"), currentConfig.apSuffix || "—"],
-    [tr("firmware"), currentConfig.firmware || "—"],
-    [tr("wifiSsid"), wifi.ssid || "—"],
+    [tr("firmware"), currentConfig.firmware || tr("notSet")],
+    [tr("wifiSsid"), wifi.ssid || tr("notSet")],
     [tr("wifiPass"), maskSecret(wifi.pass, show), true],
     [tr("hotspotPass"), maskSecret(hotspot.pass, show), true],
-    [tr("server"), server.ip || "—"],
-    [tr("camera"), d.camera != null ? String(d.camera) : "—"],
-    [tr("rotation"), d.rotation != null ? `${d.rotation}°` : "—"],
+    [tr("server"), server.ip || tr("notSet")],
+    [tr("camera"), d.camera != null ? String(d.camera) : tr("notSet")],
+    [tr("rotation"), d.rotation != null ? `${d.rotation}°` : tr("notSet")],
     [tr("screenSwap"), boolLabel(!!d.screenSwap)],
     [tr("hideCam"), boolLabel(!!d.hideCameraNumber)],
     [tr("advancedCam"), boolLabel(!!d.advancedCamera)],
     [tr("talentFill"), boolLabel(!!d.talentFillAssist)],
-    [tr("fillBrightness"), fill.brightness != null ? `${fill.brightness}%` : "—"],
+    [tr("fillBrightness"), fill.brightness != null ? `${fill.brightness}%` : tr("notSet")],
+    [tr("fillFacesSummary"), fillFaceLabel(fill.faces)],
+    [tr("fillModeSummary"), fillModeLabel(fill.mode)],
   ];
 
   for (const [label, value, secret] of rows) {
@@ -200,91 +619,31 @@ function renderSummary() {
     li.append(a, b);
     list.append(li);
   }
-
-  $("fileMeta").textContent = exportFilename(currentConfig);
-  $("secretWarn").hidden = !show;
 }
 
 function setConfig(cfg, statusMsg) {
-  currentConfig = cfg;
-  const err = validateConfig(cfg);
-  const valid = !err;
-  $("downloadBtn").disabled = !valid;
-  $("saveBrowserBtn").disabled = !valid;
-  $("jsonEdit").disabled = !valid;
-  $("applyEditBtn").disabled = !valid;
-  if (valid) {
-    $("jsonEdit").value = JSON.stringify(cfg, null, 2);
-    renderSummary();
-    if (statusMsg) setStatus(statusMsg, true);
-  } else {
-    $("summarySection").hidden = true;
-    $("fileMeta").textContent = "—";
+  const normalized = normalizeConfig(structuredClone(cfg));
+  const err = validateConfig(normalized);
+  currentConfig = normalized;
+  $("settingsPanel").hidden = false;
+  if (err) {
+    $("exportBtn").disabled = true;
+    $("jsonEdit").disabled = true;
+    $("applyEditBtn").disabled = true;
     if (statusMsg) setStatus(err, false);
-  }
-}
-
-function readLibrary() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLibrary(items) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-}
-
-function renderLibrary() {
-  const items = readLibrary();
-  const wrap = $("storedList");
-  wrap.replaceChildren();
-  $("clearStoredBtn").hidden = items.length === 0;
-  if (!items.length) {
-    const p = document.createElement("p");
-    p.className = "hint";
-    p.textContent = tr("emptyStored");
-    wrap.append(p);
     return;
   }
-  for (const item of items) {
-    const row = document.createElement("div");
-    row.className = "stored-item";
-    const info = document.createElement("div");
-    const name = document.createElement("div");
-    name.className = "name";
-    name.textContent = item.name || exportFilename(item.config);
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    meta.textContent = new Date(item.savedAt).toLocaleString();
-    info.append(name, meta);
-    const actions = document.createElement("div");
-    actions.className = "stored-actions";
-    const loadBtn = document.createElement("button");
-    loadBtn.type = "button";
-    loadBtn.className = "btn go";
-    loadBtn.textContent = tr("load");
-    loadBtn.addEventListener("click", () => setConfig(structuredClone(item.config), tr("loaded")));
-    const rmBtn = document.createElement("button");
-    rmBtn.type = "button";
-    rmBtn.className = "btn bad";
-    rmBtn.textContent = tr("remove");
-    rmBtn.addEventListener("click", () => {
-      if (!confirm(tr("confirmRemove"))) return;
-      writeLibrary(readLibrary().filter((x) => x.id !== item.id));
-      renderLibrary();
-    });
-    actions.append(loadBtn, rmBtn);
-    row.append(info, actions);
-    wrap.append(row);
-  }
+  configToForm();
+  $("jsonEdit").value = JSON.stringify(normalized, null, 2);
+  $("exportBtn").disabled = false;
+  $("jsonEdit").disabled = false;
+  $("applyEditBtn").disabled = false;
+  $("fileMeta").textContent = exportFilename(normalized);
+  renderSummary();
+  if (statusMsg) setStatus(statusMsg, true);
 }
 
-async function loadFromFileInput() {
+async function importFromFile() {
   const input = $("configFile");
   const file = input.files?.[0];
   if (!file) {
@@ -308,7 +667,8 @@ async function loadFromFileInput() {
   setConfig(parsed, tr("loaded"));
 }
 
-function downloadCurrent() {
+function exportCurrent() {
+  syncFormToConfig();
   if (!currentConfig || validateConfig(currentConfig)) return;
   const blob = new Blob([JSON.stringify(currentConfig, null, 2)], {
     type: "application/json",
@@ -319,22 +679,7 @@ function downloadCurrent() {
   a.download = exportFilename(currentConfig);
   a.click();
   URL.revokeObjectURL(url);
-  setStatus(tr("downloaded"), true);
-}
-
-function saveToBrowser() {
-  if (!currentConfig || validateConfig(currentConfig)) return;
-  const items = readLibrary();
-  const id = crypto.randomUUID();
-  items.unshift({
-    id,
-    name: exportFilename(currentConfig),
-    savedAt: Date.now(),
-    config: structuredClone(currentConfig),
-  });
-  writeLibrary(items.slice(0, 24));
-  renderLibrary();
-  setStatus(tr("saved"), true);
+  setStatus(tr("exported"), true);
 }
 
 function applyJsonEdits() {
@@ -353,11 +698,111 @@ function applyJsonEdits() {
   setConfig(parsed, tr("applied"));
 }
 
+function bindBrightPill(wrap) {
+  const input = wrap.querySelector('input[type="range"]');
+  if (!input) return;
+  let dragging = false;
+  const setFromY = (y) => {
+    const r = wrap.getBoundingClientRect();
+    const t = Math.min(1, Math.max(0, 1 - (y - r.top) / r.height));
+    const v = Math.round(t * 100);
+    if (Number(input.value) !== v) {
+      input.value = String(v);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  };
+  wrap.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    wrap.setPointerCapture(e.pointerId);
+    setFromY(e.clientY);
+  });
+  wrap.addEventListener("pointermove", (e) => {
+    if (dragging) setFromY(e.clientY);
+  });
+  const end = () => {
+    dragging = false;
+  };
+  wrap.addEventListener("pointerup", end);
+  wrap.addEventListener("pointercancel", end);
+  wrap.addEventListener("keydown", (e) => {
+    let v = Number(input.value);
+    if (e.key === "ArrowUp" || e.key === "ArrowRight") v += 5;
+    else if (e.key === "ArrowDown" || e.key === "ArrowLeft") v -= 5;
+    else return;
+    e.preventDefault();
+    input.value = String(Math.min(100, Math.max(0, v)));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  wrap.tabIndex = 0;
+}
+
+function initFormHandlers() {
+  const onFormChange = () => syncFormToConfig();
+
+  $("settingsPanel").addEventListener("input", (e) => {
+    if (e.target.matches('input[type="range"]')) updateBrightnessOutputs();
+    onFormChange();
+  });
+  $("settingsPanel").addEventListener("change", (e) => {
+    if (e.target.id === "fillMode") syncFillModeUi();
+    onFormChange();
+  });
+
+  $("hideCameraNumberCheck").addEventListener("change", () => {
+    syncCameraFlags();
+    onFormChange();
+  });
+  $("advancedCameraCheck").addEventListener("change", () => {
+    syncCameraFlags();
+    onFormChange();
+  });
+  $("talentFillAssistCheck").addEventListener("change", () => {
+    syncCameraFlags();
+    onFormChange();
+  });
+
+  $("cameraDown").addEventListener("click", () => {
+    $("camera").value = String(Math.max(1, (Number($("camera").value) || 1) - 1));
+    syncFormToConfig();
+  });
+  $("cameraUp").addEventListener("click", () => {
+    $("camera").value = String(Math.min(cameraMax(), (Number($("camera").value) || 1) + 1));
+    syncFormToConfig();
+  });
+
+  $("rotateLeft").addEventListener("click", () => {
+    $("rotation").value = String((Number($("rotation").value) + 3) % 4);
+    syncFormToConfig();
+  });
+  $("rotateRight").addEventListener("click", () => {
+    $("rotation").value = String((Number($("rotation").value) + 1) % 4);
+    syncFormToConfig();
+  });
+  $("toggleScreenSwap").addEventListener("click", () => {
+    $("screenSwap").value = $("screenSwap").value === "1" ? "0" : "1";
+    updateScreenSwapButton();
+    syncFormToConfig();
+  });
+  $("resetRotation").addEventListener("click", () => {
+    $("rotation").value = "0";
+    $("screenSwap").value = "0";
+    updateScreenSwapButton();
+    syncFormToConfig();
+  });
+
+  $("displayForm").addEventListener("submit", (e) => e.preventDefault());
+
+  for (const id of ["camTextBrightPill", "camBgBrightPill", "talTextBrightPill", "talBgBrightPill"]) {
+    bindBrightPill($(id));
+  }
+}
+
 function initTheme() {
   const stored = localStorage.getItem(THEME_KEY);
   if (stored === "light" || stored === "dark") {
     document.documentElement.setAttribute("data-theme", stored);
   }
+  $("themeToggle").setAttribute("aria-label", tr("themeToggle"));
   $("themeToggle").addEventListener("click", () => {
     const root = document.documentElement;
     const isLight =
@@ -377,27 +822,27 @@ function initLang() {
   sel.addEventListener("change", () => {
     localStorage.setItem(LANG_KEY, sel.value);
     applyI18n();
-    renderSummary();
-    renderLibrary();
   });
 }
 
-$("loadFileBtn").addEventListener("click", loadFromFileInput);
+$("loadFileBtn").addEventListener("click", importFromFile);
 $("configFile").addEventListener("change", () => {
-  if ($("configFile").files?.[0]) loadFromFileInput();
+  if ($("configFile").files?.[0]) importFromFile();
 });
-$("downloadBtn").addEventListener("click", downloadCurrent);
-$("saveBrowserBtn").addEventListener("click", saveToBrowser);
+$("exportBtn").addEventListener("click", exportCurrent);
 $("applyEditBtn").addEventListener("click", applyJsonEdits);
-$("showSecrets").addEventListener("change", renderSummary);
-$("clearStoredBtn").addEventListener("click", () => {
-  if (!confirm(tr("confirmClear"))) return;
-  localStorage.removeItem(STORAGE_KEY);
-  renderLibrary();
-  setStatus(tr("cleared"), true);
+$("showSecrets").addEventListener("change", () => {
+  applyPasswordVisibility();
+  renderSummary();
 });
-
+$("newConfigBtn").addEventListener("click", () => {
+  if (currentConfig && !confirm(tr("confirmNew"))) return;
+  $("configFile").value = "";
+  setConfig(defaultConfig(), tr("newCreated"));
+});
 initTheme();
 initLang();
+populateFillSelects();
+initFormHandlers();
 applyI18n();
-renderLibrary();
+setConfig(defaultConfig(), null);

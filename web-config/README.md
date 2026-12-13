@@ -1,24 +1,23 @@
 # Tallighty web config (Cloudflare)
 
-Static site that matches the **captive portal** look (`firmware/data/index.html`). It is **not** a firmware flasher — no ESP Web Tools, no USB, no `.bin` files.
+Static site that **simulates the captive portal** (`firmware/data/index.html`): same glass layout and setting groups, backed by `tallighty-config` JSON in the browser. **Not** a firmware flasher — no ESP Web Tools, USB, or device network calls.
 
-Use it to **view, validate, lightly edit, download, and stash** `tallighty-config-XXXXXX.json` files exported from a device (**Config → Export** in the setup portal).
+## Primary flow
 
-## What it does
+1. **Import** `tallighty-config.json` (or a device export) via **Config → Export** on hardware, or pick **New config**.
+2. **Edit** Wi‑Fi, hotspot, server, display (camera, brightness pills, rotation/flip, talent fill), and fill-light prefs — same controls as the portal.
+3. **Export JSON** as `tallighty-config.json`.
 
-| Action | Behavior |
-|--------|----------|
-| **Load JSON** | Validates `format: "tallighty-config"` and `version: 1` |
-| **Summary** | Wi‑Fi SSID, server IP, camera, display flags; passwords masked unless you toggle **Show passwords** |
-| **Download** | Re-exports as `tallighty-config-{apSuffix}.json` when `apSuffix` is present |
-| **Save in browser** | Stores copies in `localStorage` on your device only (never sent to the server) |
-| **Edit JSON** | Raw textarea for small tweaks, then **Apply edits** |
+Applying settings on hardware: captive portal **Config → Upload**, or `./scripts/flash-with-config.sh` with the exported file.
 
-Applying settings to hardware is still done on the device: captive portal **Config → Upload** (`POST /config/import`).
+## Also available
 
-### Optional: provision via LittleFS
-
-Firmware can apply `/import-config.json` once at boot if you copy an export into `firmware/data/import-config.json` before `uploadfs`. That path is independent of this website.
+| Feature | Notes |
+|--------|--------|
+| **Summary** | Collapsible checklist of current values |
+| **Advanced: raw JSON** | Secondary; **Apply to forms** re-imports into the simulator |
+| **EN / 繁體中文** | Matches portal strings where practical |
+| **Theme** | Synced CSS via `theme.css` |
 
 ## Sync theme from captive portal
 
@@ -76,7 +75,7 @@ Change the Worker name in both `wrangler.jsonc` files (`name`, repo root and `we
 
 ## Files
 
-- `public/index.html` — shell UI (portal layout)
+- `public/index.html` — portal simulator shell
 - `public/theme.css` — copied from captive portal (run sync script after portal CSS changes)
-- `public/app.css` — config-site extras
-- `public/app.js` — validation, summary, download, localStorage
+- `public/app.css` — site extras
+- `public/app.js` — import/export, form ↔ JSON sync
