@@ -349,4 +349,20 @@ input::placeholder { color: var(--muted); }
 .footer p { margin: 0; font-size: calc(var(--u) * 2.8); line-height: 1.4; }
 .footer a { color: var(--muted); text-decoration: none; }
 .footer a:active { color: var(--accent); }
-/* Icons: Material Design Icons (@mdi/svg 7.4.47, Apache-2.0) — inline SVG, no CDN */
+.portal-nav { margin: 0; flex: 1; min-width: 0; }
+.portal-nav a { color: var(--accent); text-decoration: none; }
+
+.range-out {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: calc(var(--u) * .6);
+}
+input[type=range] {
+  padding: 0 calc(var(--u) * 1.2);
+  height: calc(var(--u) * 6);
+  min-height: calc(var(--u) * 6);
+  background: transparent;
+  accent-color: var(--accent);
+}

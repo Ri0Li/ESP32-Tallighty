@@ -242,7 +242,7 @@ const uint8_t WIFI_ICON[8] = {
 const uint8_t SWAP_ICON[8] = {
   0x38, 0x44, 0x44, 0x44, 0x5f, 0x4e, 0x04, 0x00
 };
-void serveLittleFsHtml(const char* littleFsPath) {
+void serveLittleFsFile(const char* littleFsPath, const char* contentType) {
   server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   server.sendHeader("Pragma", "no-cache");
   if (!littleFsMounted) {
@@ -269,7 +269,7 @@ void serveLittleFsHtml(const char* littleFsPath) {
   // Chunked stream with yield — SoftAP + large HTML is more reliable than a
   // single NetworkClient::write(Stream) pass under memory pressure.
   server.setContentLength(fileSize);
-  server.send(200, "text/html; charset=utf-8", "");
+  server.send(200, contentType, "");
   uint8_t buf[1024];
   size_t sent = 0;
   while (file.available()) {
@@ -295,6 +295,14 @@ void serveLittleFsHtml(const char* littleFsPath) {
     Serial.printf("[portal] incomplete sent=%u expected=%u\n",
                   static_cast<unsigned>(sent), static_cast<unsigned>(fileSize));
   }
+}
+
+void serveLittleFsHtml(const char* littleFsPath) {
+  serveLittleFsFile(littleFsPath, "text/html; charset=utf-8");
+}
+
+void handlePortalThemeCss() {
+  serveLittleFsFile("/portal-theme.css", "text/css; charset=utf-8");
 }
 
 void handlePortalPage() {
@@ -499,11 +507,11 @@ void stepFillFxSpeed(int direction) {
 }
 
 void stepFillShortUpDown(int direction) {
-  if (fillMode == FILL_MODE_COLOUR) {
-    stepFillColour(direction);
-  } else {
-    stepFillFxSpeed(direction);
+  // On-device UP/DOWN always steps colour (FX is portal-only).
+  if (fillMode != FILL_MODE_COLOUR) {
+    fillMode = FILL_MODE_COLOUR;
   }
+  stepFillColour(direction);
 }
 
 void adjustFillBrightness(int delta) {
@@ -2835,6 +2843,7 @@ void startConfigWebServer() {
     server.on("/tally", HTTP_GET, handleTallyPortalPage);
     server.on("/fill", HTTP_GET, handleFillPortalPage);
     server.on("/fill.html", HTTP_GET, handleFillPortalPage);
+    server.on("/portal-theme.css", HTTP_GET, handlePortalThemeCss);
     // Captive-portal OS probes (Android / iOS / Windows / Kindle). Serve the
     // setup HTML with 200 so mini-browsers show the page (302 alone is flaky).
     server.on("/generate_204", HTTP_ANY, handlePortalPage);
@@ -2981,13 +2990,8 @@ void handleButtons() {
       if (setHoldConsumed) {
         setHoldSinceMs = 0;
       } else if (fillLightActive) {
-        if (setClickCount == 0) {
-          setClickCount = 1;
-          setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-        } else if (setClickCount == 1) {
-          setClickCount = 2;
-          setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-        }
+        setClickCount = 1;
+        setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
       } else if (setClickCount == 0) {
         setClickCount = 1;
         setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
@@ -3028,9 +3032,6 @@ void handleButtons() {
       } else if (fillLightActive) {
         upClickCount = 0;
         upPendingUntilMs = 0;
-        if (fillMode == FILL_MODE_FX) {
-          stepFillFxIndex(1);
-        }
       } else {
         upClickCount = 0;
         cameraRotation = (cameraRotation + 1) % 4;
@@ -3091,9 +3092,6 @@ void handleButtons() {
       } else if (fillLightActive) {
         downClickCount = 0;
         downPendingUntilMs = 0;
-        if (fillMode == FILL_MODE_FX) {
-          stepFillFxIndex(-1);
-        }
       } else {
         downClickCount = 0;
         cameraRotation = (cameraRotation + 3) % 4;
@@ -3160,9 +3158,6 @@ void handleButtons() {
     if (fillLightActive) {
       if (setClickCount == 1) {
         fillFaceMask = FILL_FACE_NEXT[constrain(fillFaceMask, 0, 3)];
-        persistFillLightSettings();
-      } else if (setClickCount == 2) {
-        fillMode = (fillMode == FILL_MODE_COLOUR) ? FILL_MODE_FX : FILL_MODE_COLOUR;
         persistFillLightSettings();
       }
     } else if (setClickCount == 1) {

@@ -223,20 +223,19 @@ Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Ho
 | Fill light defaults | Tally portal link **Fill light setup** → `/fill` (same hotspot). Or join hotspot in **fill mode** (SET 5s) — phone opens the fill portal automatically |
 
 **Fill light mode** (tally / Wi‑Fi STA pause; **setup hotspot stays on** for the fill portal — same SSID/password)
+
+On-device buttons only adjust brightness, lit faces, and colour. **FX mode, FX speed, and effect selection** are on the fill portal (`/fill`) or in exported JSON — not on the buttons.
+
 | Action | How |
 |--------|-----|
 | Lit faces | Short **SET** cycles both → Talent → Operator → off |
-| Colour / FX mode | Double-click **SET** |
 | Exit fill light | Hold **SET** ~5s (same gesture as enter, from either mode) |
 | Brightness ± | Hold **UP** / **DOWN** (first step after ~0.45s, then repeats every ~0.17s while held; 0–100% uses the full NeoPixel range, not the tally ~60% cap) |
-| **Colour** mode · next / previous colour | Short **UP** / **DOWN** |
-| **FX** mode · effect speed ± | Short **UP** / **DOWN** (saved as 0–100, default 50; steps of 10) |
-| **FX** mode · next / previous effect | Double-click **UP** / **DOWN** |
-| **Colour** mode · double **UP** / **DOWN** | No action |
+| Next / previous colour | Short **UP** / **DOWN** (switches to solid colour if FX was active) |
 
-Colours (Colour mode): white → warm white → red → orange → yellow → green → cyan → blue → magenta.
+Colours (button cycle): white → warm white → red → orange → yellow → green → cyan → blue → magenta.
 
-FX (photography / panel-style): **breathe**, **colour wash**, **strobe**, **pulse**, **lightning**, **fire**, **candle**, **paparazzi**, **police**, **ambulance** — effects that use your selected colour keep it except **police**, **ambulance**, and **colour wash**.
+FX (portal / JSON only): **breathe**, **colour wash**, **strobe**, **pulse**, **lightning**, **fire**, **candle**, **paparazzi**, **police**, **ambulance** — effects that use your selected colour keep it except **police**, **ambulance**, and **colour wash**.
 
 ## FAQ
 
