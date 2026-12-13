@@ -61,33 +61,27 @@
           <div id="fillColourSwatch" class="colour-swatch" role="img" data-i="fillColourPreview" aria-label="Colour preview"></div>
           <p class="colour-rgb" id="fillColourRgb" aria-live="polite">RGB 255 · 255 · 255</p>
         </div>
-        <div class="colour-sliders">
-          <p class="face-title" data-i="fillHue">Hue</p>
-          <p class="face-title" data-i="fillSaturation">Saturation</p>
-          <p class="face-title" data-i="fillLightness">Lightness</p>
-          <div class="face-pills">
-            <div class="pill hsl-pill hue-pill" id="fillHuePill" style="--v:0;--hue:0">
-              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
-              <span class="cap" id="fillHueLabel" data-i="fillHue">Hue</span>
-              <output id="fillHueValue">0°</output>
-              <input id="fillHue" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
+        <div class="hsl-sliders">
+          <div class="field hsl-field">
+            <div class="hsl-label-row">
+              <label for="fillHue" id="fillHueLabel" data-i="fillHue">Hue</label>
+              <output id="fillHueValue" class="hsl-value" for="fillHue">0°</output>
             </div>
+            <input id="fillHue" class="hsl-range" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
           </div>
-          <div class="face-pills">
-            <div class="pill hsl-pill sat-pill" id="fillSatPill" style="--v:0;--hue:0">
-              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
-              <span class="cap" id="fillSatLabel" data-i="fillSaturation">Saturation</span>
-              <output id="fillSatValue">0%</output>
-              <input id="fillSat" type="range" min="0" max="100" value="0" aria-labelledby="fillSatLabel">
+          <div class="field hsl-field">
+            <div class="hsl-label-row">
+              <label for="fillSat" id="fillSatLabel" data-i="fillSaturation">Saturation</label>
+              <output id="fillSatValue" class="hsl-value" for="fillSat">0%</output>
             </div>
+            <input id="fillSat" class="hsl-range" type="range" min="0" max="100" value="0" aria-labelledby="fillSatLabel">
           </div>
-          <div class="face-pills">
-            <div class="pill hsl-pill light-pill" id="fillLightPill" style="--v:100;--hue:0">
-              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
-              <span class="cap" id="fillLightLabel" data-i="fillLightness">Lightness</span>
-              <output id="fillLightValue">100%</output>
-              <input id="fillLight" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
+          <div class="field hsl-field">
+            <div class="hsl-label-row">
+              <label for="fillLight" id="fillLightLabel" data-i="fillLightness">Lightness</label>
+              <output id="fillLightValue" class="hsl-value" for="fillLight">100%</output>
             </div>
+            <input id="fillLight" class="hsl-range" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
           </div>
         </div>
       </section>
@@ -294,12 +288,6 @@
       $("fillHueValue").textContent = h + "°";
       $("fillSatValue").textContent = s + "%";
       $("fillLightValue").textContent = l + "%";
-      $("fillHuePill").style.setProperty("--v", (h / 360 * 100).toFixed(1));
-      $("fillSatPill").style.setProperty("--v", s);
-      $("fillLightPill").style.setProperty("--v", l);
-      $("fillHuePill").style.setProperty("--hue", h);
-      $("fillSatPill").style.setProperty("--hue", h);
-      $("fillLightPill").style.setProperty("--hue", h);
     };
     const setPortalModeUi = fillActive => {
       $("modeFillTile")?.classList.toggle("on", fillActive);
@@ -422,30 +410,8 @@
         .then(r => r.text().then(t => feedback(b, r.ok ? tr("saved") : (t || tr("failed")), r.ok ? 4000 : 5000)))
         .catch(() => feedback(b, tr("failed"))).finally(() => { b.disabled = false; });
     };
-    const bindHuePill = wrap => {
-      const input = wrap.querySelector("input[type=range]");
-      let dragging = false;
-      const setFromY = y => {
-        const r = wrap.getBoundingClientRect(),
-          t = Math.min(1, Math.max(0, 1 - (y - r.top) / r.height)),
-          v = Math.round(t * 360);
-        if (+input.value !== v) {
-          input.value = v;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      };
-      wrap.addEventListener("pointerdown", e => { dragging = true; wrap.setPointerCapture(e.pointerId); setFromY(e.clientY); });
-      wrap.addEventListener("pointermove", e => { if (dragging) setFromY(e.clientY); });
-      const end = () => { dragging = false; };
-      wrap.addEventListener("pointerup", end);
-      wrap.addEventListener("pointercancel", end);
-      wrap.tabIndex = 0;
-    };
     bindBrightPill($("fillBrightPill"));
     bindBrightPill($("fillFxSpeedPill"));
-    bindHuePill($("fillHuePill"));
-    bindBrightPill($("fillSatPill"));
-    bindBrightPill($("fillLightPill"));
     $("fillForm").oninput = e => {
       if (fillHslRangeIds.includes(e.target.id)) {
         updateColourUi();
