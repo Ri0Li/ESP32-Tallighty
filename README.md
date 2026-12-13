@@ -109,7 +109,7 @@ Build `firmware.bin` / `littlefs.bin` yourself (above). With the device on Wi‑
 
 The unit reboots after a successful update. OTA endpoints are open on the LAN (same trust model as the rest of the portal).
 
-On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot (password `13051368`) and open `http://192.168.4.1`. Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
+On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot (default password `13051368`, changeable in the portal **Hotspot** section) and open `http://192.168.4.1`. Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
 
 #### On-device controls
 | Action | How |
@@ -121,9 +121,12 @@ On first boot (or when Wi‑Fi / server settings are missing), join the `Talligh
 | Edit background brightness | Select the background icon, **SET** to edit; **UP** −5% / **DOWN** +5% (hold 1s for faster repeat); **SET** to save (back to menu) |
 | Swap camera / talent screens | Select the swap icon in the menu, press **SET** to toggle |
 | Toggle setup hotspot | Select **Hotspot** in the menu, press **SET** |
+| Factory reset | Hold **UP** + **SET** + **DOWN** together for ~3 seconds (both matrices pulse red, then solid red and reboot) |
 
 ## FAQ
-- #### Did you use AI?
+
+### Did you use AI?
+
 Yes. I used Cursor to write the code and this README.
 
 ## Feedback

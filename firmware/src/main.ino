@@ -21,7 +21,7 @@
 #define DATA_PIN_CAMERA 21
 #define DATA_PIN_TALENT 20
 #define AP_SSID_PREFIX "Tallighty-Setup-"
-#define AP_PASSWORD "13051368"
+#define AP_PASSWORD_DEFAULT "13051368"
 // Two 8x8 panels, back-to-back, standing upright. r=0 → both GFX 0.
 // Portal rotate uses +r on camera and -r on talent so the sandwich keeps
 // one shared physical bottom (CW on the front is CCW on the back).
@@ -33,6 +33,7 @@ static const IPAddress AP_GW(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
 // SoftAP SSID / STA hostname share a stable 6-digit suffix from eFuse MAC.
 String ap_ssid;
+String ap_password = AP_PASSWORD_DEFAULT;
 String device_hostname;
 
 Adafruit_NeoMatrix matrixCamera = Adafruit_NeoMatrix(8, 8, DATA_PIN_CAMERA,
@@ -123,6 +124,8 @@ unsigned long configurationApplyAtMs = 0;
 bool factoryResetPending = false;
 unsigned long factoryResetAtMs = 0;
 const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 1200;
+const unsigned long FACTORY_RESET_BUTTON_HOLD_MS = 3000;
+unsigned long factoryResetButtonHoldSinceMs = 0;
 bool otaRebootPending = false;
 unsigned long otaRebootAtMs = 0;
 const unsigned long OTA_RESTART_DELAY_MS = 1200;
@@ -431,6 +434,14 @@ void renderTallyPanels(bool frontAsMenu);
 void renderStatusUi();
 
 void renderSystem() {
+  if (factoryResetPending) {
+    renderFactoryResetPendingUi();
+    return;
+  }
+  if (factoryResetButtonHoldSinceMs != 0 && allFactoryResetButtonsPressed()) {
+    renderFactoryResetButtonHold();
+    return;
+  }
   if (statusUi == STATUS_TALLY || statusUi == STATUS_TALLY_GRACE) {
     renderTallyPanels(systemMode != MODE_OPERATIONAL);
     return;
@@ -1283,6 +1294,15 @@ void initNetworkSubsystem() {
   if (preferences.isKey("pass")) {
     wifi_password = preferences.getString("pass", "");
   }
+  {
+    String storedApPass = preferences.getString("ap_pass", AP_PASSWORD_DEFAULT);
+    if (storedApPass.length() >= 8 && storedApPass.length() <= 63) {
+      ap_password = storedApPass;
+    } else {
+      ap_password = AP_PASSWORD_DEFAULT;
+      preferences.putString("ap_pass", ap_password);
+    }
+  }
   if (preferences.isKey("server_ip")) {
     String storedServer = preferences.getString("server_ip", "");
     if (storedServer.length() > 0) {
@@ -1570,6 +1590,38 @@ void saveWiFiSettings() {
   server.send(200, "text/plain", "Wi-Fi settings saved. Reconnecting...");
 }
 
+bool validSoftApPassword(const String& value) {
+  // WPA2 SoftAP requires 8–63 ASCII characters.
+  if (value.length() < 8 || value.length() > 63) return false;
+  for (size_t i = 0; i < value.length(); ++i) {
+    const uint8_t c = static_cast<uint8_t>(value[i]);
+    if (c < 0x20 || c == 0x7f) return false;
+  }
+  return true;
+}
+
+void saveHotspotSettings() {
+  const String newApPass = server.arg("ap_pass");
+  if (!validSoftApPassword(newApPass)) {
+    server.send(400, "text/plain", "Hotspot password must be 8–63 characters.");
+    return;
+  }
+  if (!preferences.begin("tally-store", false)) {
+    server.send(500, "text/plain", "Unable to save hotspot settings.");
+    return;
+  }
+  preferences.putString("ap_pass", newApPass);
+  preferences.end();
+  const bool changed = ap_password != newApPass;
+  ap_password = newApPass;
+  Serial.println("[hotspot] password saved");
+  if (changed && captivePortalActive) {
+    stopHotspotHardware();
+    startCaptivePortal();
+  }
+  server.send(200, "text/plain", "Hotspot password saved.");
+}
+
 void saveServerSettings() {
   const String newServer = server.arg("server");
   if (!validPortalValue(newServer, 253)) {
@@ -1608,16 +1660,16 @@ void finishConfiguration() {
   stopHotspotHardware();
 }
 
-void resetAllSettings() {
-  if (!preferences.begin("tally-store", false)) {
-    server.send(500, "text/plain", "Unable to clear saved settings.");
-    return;
-  }
-  preferences.clear();
-  preferences.end();
+bool allFactoryResetButtonsPressed() {
+  return digitalRead(PIN_BUTTON_UP) == LOW && digitalRead(PIN_BUTTON_SET) == LOW &&
+         digitalRead(PIN_BUTTON_DOWN) == LOW;
+}
+
+void resetInMemoryAfterFactoryClear() {
   wifi_ssid = "";
   wifi_password = "";
   ta_server_ip = "";
+  ap_password = AP_PASSWORD_DEFAULT;
   deviceId = "";
   listenerClientId = "";
   listenerClientSent = false;
@@ -1627,6 +1679,72 @@ void resetAllSettings() {
   textBrightnessPercent = backgroundBrightnessPercent = 5;
   cameraRotation = DEFAULT_CAMERA_ROTATION;
   screensSwapped = false;
+}
+
+bool clearTallyStoreNvs() {
+  if (!preferences.begin("tally-store", false)) return false;
+  preferences.clear();
+  preferences.end();
+  return true;
+}
+
+void scheduleFactoryReset() {
+  if (!clearTallyStoreNvs()) {
+    Serial.println("[reset] unable to clear saved settings");
+    return;
+  }
+  resetInMemoryAfterFactoryClear();
+  factoryResetPending = true;
+  factoryResetAtMs = millis() + FACTORY_RESET_RESTART_DELAY_MS;
+  Serial.println("[reset] settings cleared, restarting soon");
+}
+
+void renderFactoryResetButtonHold() {
+  const uint8_t pulseBrightness = (statusPulsePercent() * 255 + 50) / 100;
+  matrixCamera.setBrightness(pulseBrightness);
+  matrixTalent.setBrightness(pulseBrightness);
+  matrixCamera.fillScreen(matrixCamera.Color(255, 0, 0));
+  matrixTalent.fillScreen(matrixTalent.Color(255, 0, 0));
+}
+
+void renderFactoryResetPendingUi() {
+  const uint8_t startupBrightness = (10 * 255 + 50) / 100;
+  matrixCamera.setBrightness(startupBrightness);
+  matrixTalent.setBrightness(startupBrightness);
+  matrixCamera.fillScreen(matrixCamera.Color(255, 0, 0));
+  matrixTalent.fillScreen(matrixTalent.Color(255, 0, 0));
+}
+
+bool tryBootFactoryResetHold() {
+  if (!allFactoryResetButtonsPressed()) return false;
+  const unsigned long holdStartMs = millis();
+  Serial.println("[reset] boot hold: UP+SET+DOWN");
+  while (allFactoryResetButtonsPressed()) {
+    const unsigned long elapsedMs = millis() - holdStartMs;
+    if (elapsedMs >= FACTORY_RESET_BUTTON_HOLD_MS) {
+      if (!clearTallyStoreNvs()) {
+        Serial.println("[reset] boot hold: NVS clear failed");
+        return false;
+      }
+      renderFactoryResetPendingUi();
+      showDisplays();
+      Serial.println("[reset] boot hold: factory reset");
+      delay(FACTORY_RESET_RESTART_DELAY_MS);
+      ESP.restart();
+    }
+    renderFactoryResetButtonHold();
+    showDisplays();
+    delay(30);
+  }
+  return false;
+}
+
+void resetAllSettings() {
+  if (!clearTallyStoreNvs()) {
+    server.send(500, "text/plain", "Unable to clear saved settings.");
+    return;
+  }
+  resetInMemoryAfterFactoryClear();
   factoryResetPending = true;
   factoryResetAtMs = millis() + FACTORY_RESET_RESTART_DELAY_MS;
   server.send(200, "text/plain", "Settings cleared. Restarting...");
@@ -1660,6 +1778,7 @@ void handleDisplayState() {
   result["advancedCamera"] = advancedCamera;
   result["cameraMax"] = cameraMax();
   result["version"] = FIRMWARE_VERSION;
+  result["apPass"] = ap_password;
   String payload;
   serializeJson(result, payload);
   server.send(200, "application/json", payload);
@@ -1780,7 +1899,7 @@ void startCaptivePortal() {
   if (!WiFi.softAPConfig(AP_IP, AP_GW, AP_MASK)) {
     Serial.println("[hotspot] softAPConfig FAILED (continuing)");
   }
-  if (!WiFi.softAP(ap_ssid.c_str(), AP_PASSWORD)) {
+  if (!WiFi.softAP(ap_ssid.c_str(), ap_password.c_str())) {
     Serial.println("[hotspot] SoftAP start FAILED");
     Serial.flush();
     return;
@@ -1824,6 +1943,7 @@ void startConfigWebServer() {
     server.on("/save-display", HTTP_POST, saveDisplaySettings);
     server.on("/reset-rotation", HTTP_POST, resetRotationSettings);
     server.on("/save-wifi", HTTP_POST, saveWiFiSettings);
+    server.on("/save-hotspot", HTTP_POST, saveHotspotSettings);
     server.on("/save-server", HTTP_POST, saveServerSettings);
     server.on("/finish-configuration", HTTP_POST, finishConfiguration);
     server.on("/reset-all-settings", HTTP_POST, resetAllSettings);
@@ -1917,6 +2037,20 @@ void handleButtons() {
   bool readingSet = digitalRead(PIN_BUTTON_SET);
   bool readingDown = digitalRead(PIN_BUTTON_DOWN);
   unsigned long currentTime = millis();
+  const bool factoryResetCombo =
+    readingUp == LOW && readingSet == LOW && readingDown == LOW;
+  if (factoryResetCombo) {
+    if (factoryResetButtonHoldSinceMs == 0) factoryResetButtonHoldSinceMs = currentTime;
+    if (!factoryResetPending &&
+        currentTime - factoryResetButtonHoldSinceMs >= FACTORY_RESET_BUTTON_HOLD_MS) {
+      scheduleFactoryReset();
+    }
+    lastUpState = readingUp;
+    lastSetState = readingSet;
+    lastDownState = readingDown;
+    return;
+  }
+  factoryResetButtonHoldSinceMs = 0;
   static unsigned long lastDebounceTimeUp = 0;
   static unsigned long lastDebounceTimeSet = 0;
   static unsigned long lastDebounceTimeDown = 0;
@@ -2166,6 +2300,7 @@ void setup() {
   pinMode(PIN_BUTTON_UP, INPUT_PULLUP);
   pinMode(PIN_BUTTON_SET, INPUT_PULLUP);
   pinMode(PIN_BUTTON_DOWN, INPUT_PULLUP);
+  tryBootFactoryResetHold();
   initNetworkSubsystem();
   Serial.println("[boot] setup done");
   Serial.flush();

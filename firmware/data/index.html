@@ -347,6 +347,26 @@ input::placeholder { color: var(--muted); }
         </form>
       </section>
 
+      <section class="block glass" id="hotspotSection">
+        <h2><span data-i="hotspotTitle">Hotspot</span><span class="meta" id="hotspotTileMeta">—</span></h2>
+        <form id="hotspotForm">
+          <p class="hint" data-i="hotspotHint">Setup AP password (default 13051368). Must be 8–63 characters.</p>
+          <div class="row2">
+            <div class="field">
+              <label data-i="hotspotPassword">Password</label>
+              <input type="password" id="apPass" name="ap_pass" minlength="8" maxlength="63" required autocomplete="new-password" data-placeholder="hotspotPassExample" placeholder="13051368">
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button type="submit" class="btn ok" data-aria="saveHotspot" aria-label="Save">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>
+                <span class="btn-label" data-i="saveHotspot">Save</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+
       <section class="block glass" id="serverSection">
         <h2><span data-i="serverTitle">Server</span><span class="meta" id="serverTileMeta">—</span></h2>
         <form id="serverForm">
@@ -510,6 +530,11 @@ input::placeholder { color: var(--muted); }
           passExample: 'e.g. password',
           serverExample: 'e.g. 192.168.1.100',
           saveWifi: 'Save',
+          hotspotTitle: 'Hotspot',
+          hotspotHint: 'Setup AP password (default 13051368). Must be 8–63 characters.',
+          hotspotPassword: 'Password',
+          hotspotPassExample: '13051368',
+          saveHotspot: 'Save',
           serverTitle: 'Server',
           serverHost: 'Host',
           saveServer: 'Save',
@@ -576,6 +601,11 @@ input::placeholder { color: var(--muted); }
           passExample: '例如 password',
           serverExample: '例如 192.168.1.100',
           saveWifi: '儲存',
+          hotspotTitle: '熱點',
+          hotspotHint: '設定熱點密碼（預設 13051368）。須為 8–63 字元。',
+          hotspotPassword: '密碼',
+          hotspotPassExample: '13051368',
+          saveHotspot: '儲存',
           serverTitle: '伺服器',
           serverHost: '主機',
           saveServer: '儲存',
@@ -668,10 +698,13 @@ input::placeholder { color: var(--muted); }
       const ssid = ($('ssid') && $('ssid').value || '').trim();
       const serverEl = document.querySelector('#serverForm [name=server]');
       const server = (serverEl && serverEl.value || '').trim();
+      const apPass = ($('apPass') && $('apPass').value || '').trim();
       $('wifiTileMeta').textContent = ssid || tr('notSet');
       $('serverTileMeta').textContent = server || tr('notSet');
+      $('hotspotTileMeta').textContent = apPass || tr('notSet');
       $('wifiSection').classList.toggle('on', !!ssid);
-      $('serverSection').classList.toggle('on', !!server)
+      $('serverSection').classList.toggle('on', !!server);
+      $('hotspotSection').classList.toggle('on', apPass.length >= 8)
     };
 
     const systemTheme = () => (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark',
@@ -714,6 +747,7 @@ input::placeholder { color: var(--muted); }
         feedback(button, m || tr(r.ok ? 'saved' : 'failed'), r.ok ? 4000 : 5000);
         if (r.ok) {
           if (url === '/save-wifi') clearDirty('ssid', 'pass');
+          if (url === '/save-hotspot') clearDirty('ap_pass');
           if (url === '/save-server') clearDirty('server');
           if (url === '/save-display') clearDirty('camera');
           updateConnectivityTiles()
@@ -856,13 +890,17 @@ input::placeholder { color: var(--muted); }
     };
     $('scanWifi').onclick = scan;
     $('wifiForm').onsubmit = e => { e.preventDefault(); send('/save-wifi', e.target, e.submitter) };
+    $('hotspotForm').onsubmit = e => { e.preventDefault(); send('/save-hotspot', e.target, e.submitter) };
     $('serverForm').onsubmit = e => { e.preventDefault(); send('/save-server', e.target, e.submitter) };
     ['ssid', 'camera'].forEach(id => {
       const el = $(id);
       if (el) el.addEventListener('input', () => markDirty(id))
     });
-    document.querySelectorAll('#wifiForm [name=pass], #serverForm [name=server]').forEach(el => {
-      el.addEventListener('input', () => markDirty(el.name))
+    document.querySelectorAll('#wifiForm [name=pass], #hotspotForm [name=ap_pass], #serverForm [name=server]').forEach(el => {
+      el.addEventListener('input', () => {
+        markDirty(el.name);
+        if (el.name === 'ap_pass') updateConnectivityTiles()
+      })
     });
     $('cameraDown').onclick = e => {
       $('camera').value = Math.max(1, (+$('camera').value || 1) - 1);
@@ -1110,6 +1148,7 @@ input::placeholder { color: var(--muted); }
           applyDisplayFlagsFromState(d)
         }
         if (typeof d.ssid === 'string' && !isEditing($('ssid'))) $('ssid').value = d.ssid;
+        if (typeof d.apPass === 'string' && !isEditing($('apPass'))) $('apPass').value = d.apPass;
         if (typeof d.server === 'string') {
           let s = document.querySelector('#serverForm [name=server]');
           if (s && !isEditing(s)) s.value = d.server
@@ -1130,6 +1169,7 @@ input::placeholder { color: var(--muted); }
         if (!r.ok) return;
         let d = await r.json();
         if (typeof d.ssid === 'string' && !isEditing($('ssid'))) $('ssid').value = d.ssid;
+        if (typeof d.apPass === 'string' && !isEditing($('apPass'))) $('apPass').value = d.apPass;
         if (typeof d.server === 'string') {
           let s = document.querySelector('#serverForm [name=server]');
           if (s && !isEditing(s)) s.value = d.server
