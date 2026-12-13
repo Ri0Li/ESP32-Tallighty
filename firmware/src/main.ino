@@ -59,6 +59,9 @@ bool apManualHold = false;
 // Fill-exit can keep SoftAP up through the radio handoff. The portal does not request that exit.
 bool portalSessionHold = false;
 unsigned long fillExitStaAtMs = 0;
+// Fill enter used to drop STA inside the same moment the panels go bright.
+// That radio change, on top of the fill current, is deferred.
+unsigned long fillStaDropAtMs = 0;
 unsigned long portalLastStartAttemptMs = 0;
 const unsigned long PORTAL_START_RETRY_MS = 5000;
 
@@ -429,7 +432,9 @@ bool shouldHideCameraDigit() {
 void persistDisplaySettings() {
   if (!preferences.begin("tally-store", false)) return;
   preferences.putUChar("camera", targetCameraNum);
-  preferences.putString("camera_device_id", deviceId);
+  // NVS keys are 15 characters max. "camera_device_id" is 16 and fails
+  // KEY_TOO_LONG, so the linked camera never survived a reboot.
+  preferences.putString("cam_dev_id", deviceId);
   preferences.putUChar("cam_txt", camTextBrightnessPercent);
   preferences.putUChar("cam_bg", camBgBrightnessPercent);
   preferences.putUChar("tal_txt", talTextBrightnessPercent);
@@ -603,10 +608,43 @@ uint8_t scaleColourComponent(uint8_t component, uint8_t factor) {
   return static_cast<uint8_t>((static_cast<uint16_t>(component) * factor + 127) / 255);
 }
 
+// LEDs and the C3 share VBUS, and the board only has 100nF on that rail.
+// Full-white on both 8x8 panels is about 7.7A. Serial showed
+// "E BOD: Brownout detector was triggered" right after fill enter while
+// SoftAP was still serving the portal. Cap estimated LED current so 100%
+// means as bright as that supply can hold; dimmer colours and one face
+// stay brighter because they draw less.
+const uint16_t FILL_LED_BUDGET_MA = 500;
+
+uint8_t fillSupplyBrightness(uint8_t requested) {
+  uint8_t panels = 0;
+  if (fillFaceMask == FILL_FACE_OPERATOR || fillFaceMask == FILL_FACE_BOTH) panels++;
+  if (fillFaceMask == FILL_FACE_TALENT || fillFaceMask == FILL_FACE_BOTH) panels++;
+  if (panels == 0 || requested == 0) return 0;
+  // FX can hit full white even when the saved colour is not white.
+  const uint8_t red = fillMode == FILL_MODE_FX ? 255 : fillRed;
+  const uint8_t green = fillMode == FILL_MODE_FX ? 255 : fillGreen;
+  const uint8_t blue = fillMode == FILL_MODE_FX ? 255 : fillBlue;
+  // ~20mA per channel at 255, 64 LEDs per panel, then the brightness scale.
+  const uint32_t ma =
+      (static_cast<uint32_t>(red) + green + blue) * 20 * 64 / 255 * panels * requested / 255;
+  if (ma <= FILL_LED_BUDGET_MA) return requested;
+  const uint32_t limited = static_cast<uint32_t>(requested) * FILL_LED_BUDGET_MA / ma;
+  const uint8_t capped = limited > 0 ? static_cast<uint8_t>(limited) : 1;
+  static uint8_t lastLogged = 0;
+  if (capped != lastLogged) {
+    lastLogged = capped;
+    Serial.printf("[fill] current limit bri %u -> %u (%umA budget)\n",
+                  requested, capped, static_cast<unsigned>(FILL_LED_BUDGET_MA));
+  }
+  return capped;
+}
+
 void applyFillMatrixBrightness() {
   const int clamped = constrain(fillBrightnessPct, 0, 100);
-  const uint8_t bri =
+  const uint8_t requested =
       clamped == 0 ? 0 : static_cast<uint8_t>((static_cast<uint16_t>(clamped) * 255 + 50) / 100);
+  const uint8_t bri = fillSupplyBrightness(requested);
   matrixCamera.setBrightness(bri);
   matrixTalent.setBrightness(bri);
   const int r = constrain(cameraRotation, 0, 3);
@@ -776,6 +814,7 @@ void enterFillLightMode() {
   apManualHold = false;
   portalSessionHold = false;
   fillExitStaAtMs = 0;
+  fillStaDropAtMs = 0;
   portalBrightnessTestActive = false;
   portalFillPreviewActive = false;
   socketConnected = false;
@@ -785,15 +824,20 @@ void enterFillLightMode() {
   setHotspotUserDenied(false, "fill mode AP");
   startConfigWebServer();
   if (captivePortalActive) {
-    // Already on the setup AP (header switch). Drop STA only — do not restart SoftAP.
+    // SoftAP stays up. STA drop waits so it is not the same moment the
+    // panels light and the phone pulls fill.html (that stack browned out).
     WiFi.setAutoReconnect(false);
-    WiFi.disconnect(false, false);
+    fillStaDropAtMs = millis() + 300;
     Serial.println("[fill] enter (portal stays up)");
-    return;
+  } else {
+    WiFi.disconnect(true, false);
+    startCaptivePortal();
+    Serial.println("[fill] enter (SoftAP on, fill portal)");
   }
-  WiFi.disconnect(true, false);
-  startCaptivePortal();
-  Serial.println("[fill] enter (SoftAP on, fill portal)");
+#ifdef C3_MINI_WIFI_COMPAT
+  // Quieter radio while the matrices are the large load on VBUS.
+  WiFi.setTxPower(WIFI_POWER_2dBm);
+#endif
 }
 
 void exitFillLightMode(bool keepPortalForClient) {
@@ -802,9 +846,13 @@ void exitFillLightMode(bool keepPortalForClient) {
   fillLightActive = false;
   portalFillPreviewActive = false;
   const bool keepPortal = keepPortalForClient && captivePortalActive;
+  fillStaDropAtMs = 0;
   if (!keepPortal) {
     stopHotspotHardware();
   }
+#ifdef C3_MINI_WIFI_COMPAT
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+#endif
   applyDisplaySettings();
   wifiPhase = WIFI_PHASE_OFF;
   wifiConnectCycleFailed = false;
@@ -1846,8 +1894,8 @@ void initNetworkSubsystem() {
   targetCameraNum = constrain(preferences.getUChar("camera", targetCameraNum),
                               CAMERA_NUM_MIN, cameraMax());
   pendingCameraNum = targetCameraNum;
-  deviceId = preferences.isKey("camera_device_id")
-               ? preferences.getString("camera_device_id", "")
+  deviceId = preferences.isKey("cam_dev_id")
+               ? preferences.getString("cam_dev_id", "")
                : String("");
   if (preferences.isKey("pending_camera")) preferences.remove("pending_camera");
   if (preferences.isKey("producer_user")) preferences.remove("producer_user");
@@ -1984,6 +2032,7 @@ void stopHotspot() {
   apManualHold = false;
   portalSessionHold = false;
   fillExitStaAtMs = 0;
+  fillStaDropAtMs = 0;
   stopHotspotHardware();
 }
 
@@ -2331,6 +2380,7 @@ void finishConfiguration() {
   apManualHold = false;
   portalSessionHold = false;
   fillExitStaAtMs = 0;
+  fillStaDropAtMs = 0;
   stopHotspotHardware();
 }
 
@@ -2476,8 +2526,7 @@ void handleFillModeExit() {
   server.send(403, "text/plain", "Use the SET button to change mode.");
 }
 
-void handleConfigExport() {
-  JsonDocument doc;
+void fillConfigExportDocument(JsonDocument& doc) {
   doc["format"] = "tallighty-config";
   doc["version"] = 1;
   doc["firmware"] = FIRMWARE_VERSION;
@@ -2511,7 +2560,11 @@ void handleConfigExport() {
   fillRgb["b"] = fillBlue;
   fill["fx"] = fillFxIndex;
   fill["fxSpeed"] = fillFxSpeedPct;
+}
 
+void handleConfigExport() {
+  JsonDocument doc;
+  fillConfigExportDocument(doc);
   String payload;
   serializeJsonPretty(doc, payload);
   const String exportName = ap_id_suffix.length() > 0
@@ -2521,6 +2574,40 @@ void handleConfigExport() {
   server.sendHeader("Content-Disposition",
                     String("attachment; filename=\"") + exportName + "\"");
   server.send(200, "application/json", payload);
+}
+
+// USB CDC (115200): the line "export" prints one JSON line, same document as
+// GET /config/export. It does not change Fill/Tally mode or the hotspot.
+void serviceUsbConfigExport() {
+  static char line[8];
+  static uint8_t used = 0;
+  static bool discard = false;
+  while (Serial.available() > 0) {
+    const int raw = Serial.read();
+    if (raw < 0) break;
+    const char c = static_cast<char>(raw);
+    if (c == '\r') continue;
+    if (c != '\n') {
+      if (!discard && used < sizeof(line)) {
+        line[used++] = c;
+      } else {
+        discard = true;
+      }
+      continue;
+    }
+    const bool exportCmd = !discard && used == 6 && line[0] == 'e' && line[1] == 'x' &&
+                           line[2] == 'p' && line[3] == 'o' && line[4] == 'r' &&
+                           line[5] == 't';
+    used = 0;
+    discard = false;
+    if (!exportCmd) continue;
+    JsonDocument doc;
+    fillConfigExportDocument(doc);
+    String payload;
+    if (serializeJson(doc, payload) == 0 || payload.length() == 0) continue;
+    Serial.println(payload);
+    Serial.flush();
+  }
 }
 
 bool applyImportedConfig(JsonDocument& doc, String& error) {
@@ -2984,6 +3071,13 @@ void applyPendingFillExitStation() {
   startWiFiConnect();
 }
 
+void applyPendingFillStaDrop() {
+  if (fillStaDropAtMs == 0 || millis() < fillStaDropAtMs) return;
+  fillStaDropAtMs = 0;
+  if (!fillLightActive) return;
+  WiFi.disconnect(false, false);
+}
+
 void applySavedNetworkConfiguration() {
   if (!configurationApplyPending || millis() < configurationApplyAtMs) return;
   configurationApplyPending = false;
@@ -3278,9 +3372,11 @@ void setup() {
 }
 
 void loop() {
+  serviceUsbConfigExport();
   handleButtons();
   maintainCaptivePortal();
   if (fillLightActive) {
+    applyPendingFillStaDrop();
     if (!captivePortalActive && millis() - portalLastStartAttemptMs >= PORTAL_START_RETRY_MS) {
       syncSoftApPolicy();
     }

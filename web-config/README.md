@@ -4,7 +4,7 @@ Static site that **simulates the captive portal** (`firmware/data/index.html`): 
 
 ## Primary flow
 
-1. **Import** `tallighty-config.json` (or a device export) via **Config → Export** on hardware, or pick **New config**.
+1. **Import** `tallighty-config.json`. Pull it from the device with `./scripts/export-device-config.sh` (or portal **Config → Export**), or pick **New config**.
 2. **Edit** Wi‑Fi, hotspot, server, display (camera, brightness pills, rotation/flip), and fill light (lit faces, brightness, colour or effect, FX speed). Export/import JSON round-trips `fill.brightness`, `fill.faces`, `fill.mode`, `fill.colour`, `fill.rgb`, `fill.fx`, and `fill.fxSpeed`. Colour mode still keeps effect, speed, and RGB in the file. Hold **SET** on the device to switch Fill light and Tally — this site has no mode switch.
 3. **Export JSON** as `tallighty-config.json`.
 

@@ -1,22 +1,21 @@
 ![Logo](assets/images/banner.svg)
 
 # ESP32 Tallighty
-ESP32 Tallighty is a wireless tally light for live production. It connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) and shows program/preview status and camera number on two back-to-back 8×8 LED displays.
 
-## Features
-- Connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) over Socket.IO
-- Dual 8×8 LED displays (program red, preview green, camera number)
-- On-device controls with three buttons (no menu — direct shortcuts)
-- Captive-portal setup for Wi‑Fi and server settings
-- Export / upload JSON config from the captive portal (clone settings across units)
-- Optional Cloudflare-hosted config helper (`web-config/`) — JSON only, not USB/OTA flashing
-- Wi‑Fi OTA for firmware and LittleFS (setup UI) from the captive portal
-- Swap camera / talent screen sides to match your rig (operator-side display)
+ESP32 Tallighty is a wireless tally light for live production. It connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) and shows program/preview status and the camera number on two back-to-back 8×8 LED displays.
 
-## To Get Started
+- Socket.IO link to Tally Arbiter
+- Three buttons, no menu
+- Captive portal for Wi‑Fi and server settings
+- Export / upload JSON to clone settings; the [config site](web-config/) edits that JSON only
+- Wi‑Fi OTA for firmware and the setup UI (LittleFS)
+- Swap camera / talent screen sides
 
-### Hardware
-To build this project, you will need the following components:
+Hold **SET** for about 5 seconds to switch **Tally** and **Fill light**. The portal and the config site do not switch mode.
+
+## Hardware
+
+ESP32-C3 SuperMini (through-hole module). The firmware also targets the Seeed XIAO ESP32-C3. Two 8×8 WS2812B matrices, wired through JST-XH on the PCB. Gerbers are in [`hardware/pcb`](hardware/pcb); KiCad sources are in [`hardware/kicad`](hardware/kicad). Surface-mount and through-hole soldering.
 
 | Reference | Value | Qty | Footprint |
 |-----------|-------|-----|-----------|
@@ -27,13 +26,6 @@ To build this project, you will need the following components:
 | SW1,SW2,SW3 | SW_Push | 3 | Button_Switch_THT:SW_Tactile_SKHH_Angled |
 | U1 | ESP32-C3_SUPERMINI_TH | 1 | ESP32-C3_SUPERMINI_TH:MODULE_ESP32-C3_SUPERMINI_TH |
 
-* **Microcontroller:** ESP32-C3 SuperMini (through-hole module). The firmware also targets the Seeed XIAO ESP32-C3.
-* **LED matrices:** Two 8×8 WS2812B panels, wired through JST-XH connectors on the PCB.
-* **PCB:** Gerbers are in [`hardware/pcb`](hardware/pcb). KiCad sources are in [`hardware/kicad`](hardware/kicad). Compatible with any standard PCB fabrication service.
-
-> **Note:** This design requires surface-mount and through-hole soldering.
-
-#### Pinout (firmware defaults)
 | Function | GPIO |
 |----------|------|
 | Button UP | 0 |
@@ -42,213 +34,85 @@ To build this project, you will need the following components:
 | Camera matrix data | 21 |
 | Talent matrix data | 20 |
 
-### Software
+## Build and flash
 
-Install [PlatformIO](https://platformio.org/), then work from the [`firmware`](firmware) directory.
-
-Flash uses a **dual OTA** partition table ([`firmware/partitions_ota.csv`](firmware/partitions_ota.csv)): two 1.5 MB app slots + ~896 KB LittleFS. Units previously flashed with `huge_app` need **one full USB flash** (app + filesystem) before Wi‑Fi OTA works.
-
-#### Build `.bin` files
-
-**ESP32-C3 SuperMini**
+Install [PlatformIO](https://platformio.org/) and work from [`firmware`](firmware). SuperMini below. XIAO: `-e esp32-c3-devkitm-1`, no `-c`. Bins: `.pio/build/c3-mini/` (XIAO: `.pio/build/esp32-c3-devkitm-1/`). [`partitions_ota.csv`](firmware/partitions_ota.csv): two 1.5 MB app slots, ~896 KB LittleFS. A `huge_app` unit needs one full USB flash before Wi‑Fi OTA.
 
 ```bash
 cd firmware
-pio run -c platformio.c3-mini.ini -e c3-mini
-# → .pio/build/c3-mini/firmware.bin
-pio run -c platformio.c3-mini.ini -e c3-mini -t buildfs
-# → .pio/build/c3-mini/littlefs.bin
-```
-
-**Seeed XIAO ESP32-C3**
-
-```bash
-cd firmware
-pio run -e esp32-c3-devkitm-1
-# → .pio/build/esp32-c3-devkitm-1/firmware.bin
-pio run -e esp32-c3-devkitm-1 -t buildfs
-# → .pio/build/esp32-c3-devkitm-1/littlefs.bin
-```
-
-| File | Use |
-|------|-----|
-| `firmware.bin` | App image — portal **Update firmware**, or CLI `upload` |
-| `littlefs.bin` | Setup UI filesystem — portal **Update UI**, or CLI `uploadfs` |
-
-#### Flash over USB (CLI)
-
-**ESP32-C3 SuperMini**
-
-```bash
-cd firmware
+pio run -c platformio.c3-mini.ini -e c3-mini            # firmware.bin
+pio run -c platformio.c3-mini.ini -e c3-mini -t buildfs # littlefs.bin
 pio run -c platformio.c3-mini.ini -e c3-mini -t upload
 pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
 ```
 
-**Seeed XIAO ESP32-C3**
+`uploadfs` once, and after [`firmware/data/index.html`](firmware/data/index.html) changes. Portal (`http://192.168.4.1` or the LAN IP): **Update firmware** = `firmware.bin`, **Update UI** = `littlefs.bin`; reboots. `upload` and OTA leave NVS. OTA is open on the LAN.
+
+Erase NVS only (PlatformIO's Python, not `pio pkg exec esptool.py`): `~/.platformio/penv/bin/python -m esptool --chip esp32c3 erase-region 0x9000 0x5000`
+
+Whole flash, then `upload` and `uploadfs`: `cd firmware && pio run -c platformio.c3-mini.ini -e c3-mini -t erase`. XIAO: `cd firmware && pio run -e esp32-c3-devkitm-1 -t erase`. A wipe restores password `tsXXXXXX`; the name `Tallighty-Setup-XXXXXX` stays (chip MAC). **UP** + **DOWN** ~3s does the same without USB.
+
+## Setup
+
+Join `Tallighty-Setup-XXXXXX` (password `ts` + those six digits; change it under **Hotspot**). Open `http://192.168.4.1` (fill light: `/fill`). Set Wi‑Fi and the Tally Arbiter IP, then assign the listener to a camera.
+
+## Config
+
+**Export** in the portal downloads `tallighty-config-XXXXXX.json` (Wi‑Fi, hotspot password, server, display, fill light — passwords included). **Upload** restores it (`POST /config/import`). `listener_id` is not exported; each chip keeps its own.
+
+Plug in the ESP32-C3 over USB, then:
 
 ```bash
-cd firmware
-pio run -e esp32-c3-devkitm-1 -t upload
-pio run -e esp32-c3-devkitm-1 -t uploadfs
+./scripts/export-device-config.sh
 ```
 
-`uploadfs` is required once, or again after changing [`firmware/data/index.html`](firmware/data/index.html).
+USB serial (`export`). Pass `--port` when auto-detect is not the right device.
 
-Normal `upload` / Wi‑Fi OTA does **not** clear saved settings (Wi‑Fi, server, camera, hotspot password, and so on). Those live in the NVS partition.
-
-#### Flash with config (CLI)
-
-Clone settings from a portal **Export** (`tallighty-config-XXXXXX.json`) without opening the setup UI on each unit. On boot, after LittleFS mounts, firmware reads **`/import-config.json`** once, applies the same rules as portal **Upload** (`POST /config/import`), then deletes the file. On failure it writes `/import-config.failed` with a short error (serial log too).
-
-1. Copy your export into the LittleFS source tree:
+To apply that file over USB, the script copies it to `firmware/data/import-config.json` and flashes. On boot, firmware applies it once (same rules as portal Upload), then deletes it. On failure it writes `/import-config.failed`.
 
 ```bash
-cp /path/to/tallighty-config-XXXXXX.json firmware/data/import-config.json
-```
-
-2. Flash app + filesystem (first time, or after firmware changes):
-
-**ESP32-C3 SuperMini**
-
-```bash
-cd firmware
-pio run -c platformio.c3-mini.ini -e c3-mini -t upload
-pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
-```
-
-**Seeed XIAO ESP32-C3**
-
-```bash
-cd firmware
-pio run -e esp32-c3-devkitm-1 -t upload
-pio run -e esp32-c3-devkitm-1 -t uploadfs
-```
-
-If the app is already up to date and you only need to push settings, **`uploadfs` alone** is enough.
-
-3. Unplug/replug or reset. Watch serial at 115200 for `[boot] applied /import-config.json (one-shot)`. The unit should join Wi‑Fi and use the imported server/display settings.
-
-Remove `firmware/data/import-config.json` from your working tree when finished so passwords are not committed (it is gitignored). Helper script:
-
-```bash
-chmod +x scripts/flash-with-config.sh   # once
 ./scripts/flash-with-config.sh /path/to/tallighty-config-XXXXXX.json
-# Seeed XIAO: ./scripts/flash-with-config.sh -e xiao /path/to/config.json
-# Config only: ./scripts/flash-with-config.sh --fs-only /path/to/config.json
+# XIAO: -e xiao     settings only, app already current: --fs-only
 ```
 
-#### Wipe device settings (USB)
+That staging file is gitignored. Do not commit it.
 
-**Erase NVS only** (keeps firmware and LittleFS UI). Use PlatformIO’s Python (not `pio pkg exec esptool.py`, which can miss deps):
+[`web-config/`](web-config/) edits the same JSON (Wi‑Fi, display, fill light). It does not flash firmware or switch Fill light and Tally — hold **SET** on the device for that. Deploy notes: [`web-config/README.md`](web-config/README.md).
 
-```bash
-cd firmware
-~/.platformio/penv/bin/python -m esptool --chip esp32c3 erase-region 0x9000 0x5000
-```
+## Controls
 
-**Erase entire flash** (then reflash app + filesystem):
+Hold **SET** for about 5 seconds to switch **Tally** and **Fill light**. Hold **UP** + **DOWN** for about 3 seconds for factory reset (matrices pulse red, then solid red, then reboot).
 
-**ESP32-C3 SuperMini**
+**Tally**
 
-```bash
-cd firmware
-pio run -c platformio.c3-mini.ini -e c3-mini -t erase
-pio run -c platformio.c3-mini.ini -e c3-mini -t upload
-pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
-```
-
-**Seeed XIAO ESP32-C3**
-
-```bash
-cd firmware
-pio run -e esp32-c3-devkitm-1 -t erase
-pio run -e esp32-c3-devkitm-1 -t upload
-pio run -e esp32-c3-devkitm-1 -t uploadfs
-```
-
-After a wipe, hotspot password returns to the default `tsXXXXXX`. The SoftAP name `Tallighty-Setup-XXXXXX` is derived from the chip MAC and does not change. On-device factory reset (hold **UP** + **DOWN**) clears the same settings without USB.
-
-#### Wi‑Fi OTA (captive / setup portal)
-
-Build `firmware.bin` / `littlefs.bin` yourself (above). With the device on Wi‑Fi (or the setup hotspot), open the portal (`http://192.168.4.1` or the device LAN IP). In **Firmware**:
-
-- Upload `firmware.bin` → **Update firmware**
-- Upload `littlefs.bin` → **Update UI**
-
-The unit reboots after a successful update. OTA endpoints are open on the LAN (same trust model as the rest of the portal).
-
-#### Cloudflare config site (not a flasher)
-
-The [`web-config/`](web-config/) folder is a static site (same visual language as the captive portal) for working with exported JSON **only** — edit Wi‑Fi, display, and fill-light settings, then summary and download. It does **not** flash firmware, host `.bin` files, or switch the device between Fill light and Tally (hold SET on the device for that).
-
-Workflow:
-
-1. On a device: portal **Config → Export** → `tallighty-config-XXXXXX.json`
-2. Optional: open your deployed config site to inspect, edit, or re-download the file
-3. On another device: portal **Config → Upload** with that JSON
-
-Deploy: see [`web-config/README.md`](web-config/README.md) (`npm install` && `npm run deploy` in `web-config/`).
-
-#### Config export / upload
-
-In the portal **Config** section:
-
-- **Export** downloads `tallighty-config-XXXXXX.json` (XXXXXX = SoftAP id digits from the chip MAC; Wi‑Fi, hotspot password, server IP, display, fill-light — includes passwords for cloning units)
-- **Upload** restores settings from that JSON (`POST /config/import`)
-
-To apply that file over USB without the portal, see **Flash with config (CLI)** above (`firmware/data/import-config.json` → `uploadfs`).
-
-Listener identity (`listener_id`) is not exported — each chip keeps its own.
-
-**Optional:** copy an export to `firmware/data/import-config.json` before `uploadfs`; firmware applies it once at boot and deletes the file (handy for factory provisioning without the web site).
-
-On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot — default password is `ts` plus those 6 digits (from the chip MAC; changeable in the portal **Hotspot** section) — and open `http://192.168.4.1` for tally setup. Fill light: same hotspot, `http://192.168.4.1/fill`.
-
-Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
-
-#### On-device controls
-
-Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Hold **UP** + **DOWN** ~3 seconds for factory reset (both modes; matrices pulse red, then solid red and reboot).
-
-**Tally mode**
 | Action | How |
 |--------|-----|
 | Camera ±1 | Short **UP** / **DOWN** |
 | Rotate ±90° | Double-click **UP** / **DOWN** |
 | Hide / show camera number | Short **SET** |
 | Flip Operator / Talent screens | Double-click **SET** |
-| Toggle setup hotspot | Hold **UP** or **DOWN** ~1.5s (Wi‑Fi icon feedback) |
-| Display brightness | Tally portal **Brightness** sliders (Operator / Talent text and background) |
-| Fill light | `/fill` on the setup hotspot (or **Fill light setup** link from tally portal) |
+| Toggle setup hotspot | Hold **UP** or **DOWN** ~1.5s |
+| Brightness | Portal **Brightness** sliders (operator / talent text and background) |
 
-**Fill light mode**
+**Fill light**
 
 | Action | How |
 |--------|-----|
-| Lit faces | Short **SET** cycles both → Talent → Operator → off |
-| Exit fill light | Hold **SET** ~5s (same gesture as enter, from either mode) |
-| Brightness ± | Hold **UP** / **DOWN** (first step after ~0.45s, then repeats every ~0.17s while held; 0–100% uses the full NeoPixel range, not the tally ~60% cap) |
-| Next / previous colour | Short **UP** / **DOWN** (switches to solid colour if FX was active) |
+| Lit faces | Short **SET**: both → Talent → Operator → off |
+| Brightness | Hold **UP** / **DOWN** (0–100%, full range; tally brightness tops out near 60%) |
+| Colour | Short **UP** / **DOWN** (white, warm white, red, orange, yellow, green, cyan, blue, magenta) |
+| Back to Tally | Hold **SET** ~5s |
 
-Colours (button cycle): white → warm white → red → orange → yellow → green → cyan → blue → magenta.
-
-FX (portal / JSON only): **breathe**, **colour wash**, **strobe**, **pulse**, **lightning**, **fire**, **candle**, **paparazzi**, **police**, **ambulance** — effects that use your selected colour keep it except **police**, **ambulance**, and **colour wash**.
-
-## FAQ
-
-### Did you use AI?
-
-Yes. I used Cursor to write the code and this README.
+Effects are set in the portal or JSON only: breathe, colour wash, strobe, pulse, lightning, fire, candle, paparazzi, police, ambulance. They keep the selected colour, except police, ambulance, and colour wash.
 
 ## Feedback
-If you have any feedback, please reach out to me at **Work@rioli.net**
 
-## Related
-- [Tally Arbiter Github](https://github.com/josephdadams/TallyArbiter)
+Reach me at **Work@rioli.net**.
+
+- [Tally Arbiter](https://github.com/josephdadams/TallyArbiter)
 - [Tally Arbiter overview (YouTube)](https://www.youtube.com/watch?v=F_Y8Rflo8cY)
 
-
 ## Acknowledgements
-- [Readme.so Github](https://github.com/octokatherine/readme.so)
+
+- [Readme.so](https://github.com/octokatherine/readme.so)
 - [GurgleApps LED Matrix Tool](https://gurgleapps.com/tools/matrix)
