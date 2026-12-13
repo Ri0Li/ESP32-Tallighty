@@ -178,19 +178,59 @@ Build `firmware.bin` / `littlefs.bin` yourself (above). With the device on Wi‑
 
 The unit reboots after a successful update. OTA endpoints are open on the LAN (same trust model as the rest of the portal).
 
-On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot (default password `13051368`, changeable in the portal **Hotspot** section) and open `http://192.168.4.1`. Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
+#### Cloudflare config site (not a flasher)
+
+The [`web-config/`](web-config/) folder is a static site (same visual language as the captive portal) for working with exported JSON **only** — upload, summary, download, and browser-local storage. It does **not** flash firmware or host `.bin` files.
+
+Workflow:
+
+1. On a device: portal **Config → Export** → `tallighty-config-XXXXXX.json`
+2. Optional: open your deployed config site to inspect, edit, or re-download the file
+3. On another device: portal **Config → Upload** with that JSON
+
+Deploy: see [`web-config/README.md`](web-config/README.md) (`npm install` && `npm run deploy` in `web-config/`).
+
+#### Config export / upload
+
+In the portal **Config** section:
+
+- **Export** downloads `tallighty-config-XXXXXX.json` (XXXXXX = SoftAP id digits from the chip MAC; Wi‑Fi, hotspot password, server IP, display, fill-light prefs — includes passwords for cloning units)
+- **Upload** restores settings from that JSON (`POST /config/import`)
+
+To apply that file over USB without the portal, see **Flash with config (CLI)** above (`firmware/data/import-config.json` → `uploadfs`).
+
+Listener identity (`listener_id`) is not exported — each chip keeps its own.
+
+**Optional:** copy an export to `firmware/data/import-config.json` before `uploadfs`; firmware applies it once at boot and deletes the file (handy for factory provisioning without the web site).
+
+On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot — default password is `ts` plus those 6 digits (from the chip MAC; changeable in the portal **Hotspot** section) — and open `http://192.168.4.1`. Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
 
 #### On-device controls
+
+Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Hold **UP** + **DOWN** ~3 seconds for factory reset (both modes; matrices pulse red, then solid red and reboot).
+
+**Tally mode**
 | Action | How |
 |--------|-----|
-| Open menu | Hold **SET** for 2 seconds |
-| Change menu item | **UP** / **DOWN** |
-| Edit camera number | Select **CAM**, **SET** to edit; **UP** / **DOWN** to change; short **SET** to save (back to menu); hold **SET** 2s to cancel (back to menu) |
-| Edit text brightness | Select the text icon, **SET** to edit; **UP** −5% / **DOWN** +5% (hold 1s for faster repeat); **SET** to save (back to menu) |
-| Edit background brightness | Select the background icon, **SET** to edit; **UP** −5% / **DOWN** +5% (hold 1s for faster repeat); **SET** to save (back to menu) |
-| Swap camera / talent screens | Select the swap icon in the menu, press **SET** to toggle |
-| Toggle setup hotspot | Select **Hotspot** in the menu, press **SET** |
-| Factory reset | Hold **UP** + **SET** + **DOWN** together for ~3 seconds (both matrices pulse red, then solid red and reboot) |
+| Camera ±1 | Short **UP** / **DOWN** |
+| Rotate ±90° | Double-click **UP** / **DOWN** |
+| Hide / show camera number | Short **SET** |
+| Flip Operator / Talent screens | Double-click **SET** |
+| Toggle setup hotspot | Triple-click **SET** |
+| Display brightness | Captive portal **Display** section: separate **Operator** / **Talent** text and background sliders; turn **Test** on for live LED preview while adjusting, off to apply only when you **Save** |
+| Talent fill (portal) | Enable **Talent fill** in the captive portal: Operator keeps normal tally; Talent becomes a white fill light (brightness = Talent **Bg** slider). Stays in tally mode — Wi‑Fi / Tally Arbiter keep running |
+
+**Fill light mode** (Wi‑Fi and tally pause; device is a standalone light)
+| Action | How |
+|--------|-----|
+| Lit faces | Short **SET** cycles Operator → Talent → both |
+| Colour / FX mode | Double-click **SET** |
+| Brightness ± | Short **UP** / **DOWN** |
+| Next / previous colour or FX | Double-click **UP** / **DOWN** |
+
+Colours (Colour mode): white → warm white → red → orange → yellow → green → cyan → blue → magenta.
+
+FX: **breathe**, **strobe**, **rainbow**, **sparkle**, **scanner**, **wave**, **chase**, **fire**, **ripple**, **comet**, **twinkle**, **hue cycle** (colour-based FX keep the current colour).
 
 ## FAQ
 
