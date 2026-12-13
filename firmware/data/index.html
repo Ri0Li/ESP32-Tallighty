@@ -608,15 +608,16 @@ input::placeholder { color: var(--muted); }
             <li data-i="helpDoubleSet">SET×2 — flip</li>
             <li data-i="helpHoldSet">SET×3 — hotspot</li>
             <li data-i="helpFillHold">SET 5s — fill light on/off</li>
-            <li data-i="helpFillShortSet">Fill · SET — Operator / Talent / both</li>
-            <li data-i="helpFillDoubleSet">Fill · SET×2 — colour / FX</li>
-            <li data-i="helpFillUpDown">Fill · UP/DOWN — brightness</li>
-            <li data-i="helpFillDoubleUpDown">Fill · UP/DOWN×2 — colour or FX</li>
+            <li data-i="helpFillShortSet">Fill · SET — both / Talent / Operator / off</li>
+            <li data-i="helpFillDoubleSet">Fill · SET×2 — colour / FX mode</li>
+            <li data-i="helpFillUpDown">Fill · hold UP/DOWN — brightness</li>
+            <li data-i="helpFillShortUpDown">Fill · UP/DOWN — colour (Colour) or FX speed (FX)</li>
+            <li data-i="helpFillDoubleUpDown">Fill · UP/DOWN×2 — cycle FX (FX mode only)</li>
             <li data-i="helpSingleUpDown">UP/DOWN — cam ±1</li>
             <li data-i="helpDoubleUpDown">UP/DOWN×2 — rotate</li>
             <li data-i="helpFactoryReset">UP+DOWN 3s — factory reset</li>
             <li data-i="helpTalentFill">Portal — Talent fill (Operator tally + Talent white light)</li>
-            <li data-i="helpBrightness">Portal — brightness test toggles live LED preview</li>
+            <li data-i="helpBrightness">Portal — sliders apply live; Test shows red/green only</li>
           </ul>
         </details>
 
@@ -695,15 +696,16 @@ input::placeholder { color: var(--muted); }
           helpDoubleSet: 'SET×2 — flip',
           helpHoldSet: 'SET×3 — hotspot',
           helpFillHold: 'SET 5s — fill light on/off',
-          helpFillShortSet: 'Fill · SET — Operator / Talent / both',
-          helpFillDoubleSet: 'Fill · SET×2 — colour / FX',
-          helpFillUpDown: 'Fill · UP/DOWN — brightness',
-          helpFillDoubleUpDown: 'Fill · UP/DOWN×2 — colour or FX',
+          helpFillShortSet: 'Fill · SET — both / Talent / Operator / off',
+          helpFillDoubleSet: 'Fill · SET×2 — colour / FX mode',
+          helpFillUpDown: 'Fill · hold UP/DOWN — brightness',
+          helpFillShortUpDown: 'Fill · UP/DOWN — colour (Colour) or FX speed (FX)',
+          helpFillDoubleUpDown: 'Fill · UP/DOWN×2 — cycle FX (FX mode only)',
           helpSingleUpDown: 'UP/DOWN — cam ±1',
           helpDoubleUpDown: 'UP/DOWN×2 — rotate',
           helpFactoryReset: 'UP+DOWN 3s — factory reset',
           helpTalentFill: 'Portal — Talent fill (Operator tally + Talent white light)',
-          helpBrightness: 'Portal — brightness test toggles live LED preview',
+          helpBrightness: 'Portal — sliders apply live; Test shows red/green only',
           actions: 'Actions',
           finish: 'Done',
           finishing: '…',
@@ -788,15 +790,16 @@ input::placeholder { color: var(--muted); }
           helpDoubleSet: 'SET×2 — 調轉',
           helpHoldSet: 'SET×3 — 熱點',
           helpFillHold: 'SET 5秒 — 補光燈開關',
-          helpFillShortSet: '補光 · SET — 操作員 / 人才 / 兩面',
-          helpFillDoubleSet: '補光 · SET×2 — 顏色 / FX',
-          helpFillUpDown: '補光 · UP/DOWN — 亮度',
-          helpFillDoubleUpDown: '補光 · UP/DOWN×2 — 顏色或效果',
+          helpFillShortSet: '補光 · SET — 兩面 / 人才 / 操作員 / 關',
+          helpFillDoubleSet: '補光 · SET×2 — 顏色 / 效果模式',
+          helpFillUpDown: '補光 · 按住 UP/DOWN — 亮度',
+          helpFillShortUpDown: '補光 · UP/DOWN — 顏色（顏色模式）或效果速度（FX）',
+          helpFillDoubleUpDown: '補光 · UP/DOWN×2 — 切換效果（僅 FX 模式）',
           helpSingleUpDown: 'UP/DOWN — 機號 ±1',
           helpDoubleUpDown: 'UP/DOWN×2 — 旋轉',
           helpFactoryReset: 'UP+DOWN 3秒 — 原廠重設',
           helpTalentFill: '設定頁 — 人才補光（操作員 tally + 人才白光）',
-          helpBrightness: '設定頁 — 試燈開關即時預覽 LED 亮度',
+          helpBrightness: '設定頁 — 滑桿即時套用；試燈只顯示紅綠對比',
           actions: '操作',
           finish: '完成',
           finishing: '…',
@@ -1237,14 +1240,11 @@ input::placeholder { color: var(--muted); }
     bindBrightPill($('talTextBrightPill'));
     bindBrightPill($('talBgBrightPill'));
 
-    $('brightnessTest').onchange = () => {
-      if (!brightnessTestOn()) preview();
-    };
+    $('brightnessTest').onchange = () => preview();
 
     $('displayForm').oninput = e => {
       if (brightnessIds.includes(e.target.id)) {
         updateBrightnessOutputs();
-        if (!brightnessTestOn()) return;
         clearTimeout(previewTimer);
         previewTimer = setTimeout(() => preview(), 120)
       } else if (e.target.id === 'camera') {

@@ -108,7 +108,10 @@ bool hideCameraNumber = false;
 bool advancedCamera = false;
 // Tally mode: Operator keeps tally; Talent face is a white fill light.
 bool talentFillAssist = false;
+// Portal brightness test: red/green tally-style feedback (sliders still apply live).
+bool portalBrightnessTestActive = false;
 unsigned long opSwapFeedbackUntilMs = 0;
+unsigned long opHotspotFeedbackUntilMs = 0;
 bool webSocketConfigured = false;
 bool socketBegun = false;
 bool configurationApplyPending = false;
@@ -119,30 +122,44 @@ const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 1200;
 const unsigned long FACTORY_RESET_BUTTON_HOLD_MS = 3000;
 unsigned long factoryResetButtonHoldSinceMs = 0;
 const unsigned long FILL_LIGHT_HOLD_MS = 5000;
+const unsigned long FILL_BRIGHTNESS_HOLD_MS = 450;
+const unsigned long FILL_BRIGHTNESS_REPEAT_MS = 175;
 const int FILL_BRIGHTNESS_STEP = 5;
-enum FillFaceMask : uint8_t { FILL_FACE_OPERATOR = 0, FILL_FACE_TALENT = 1, FILL_FACE_BOTH = 2 };
+enum FillFaceMask : uint8_t {
+  FILL_FACE_OPERATOR = 0,
+  FILL_FACE_TALENT = 1,
+  FILL_FACE_BOTH = 2,
+  FILL_FACE_OFF = 3
+};
+// Short SET in fill mode: BOTH → TALENT → OPERATOR → OFF → BOTH…
+static const uint8_t FILL_FACE_NEXT[] = {
+  FILL_FACE_OFF,
+  FILL_FACE_OPERATOR,
+  FILL_FACE_TALENT,
+  FILL_FACE_BOTH,
+};
 enum FillLightMode : uint8_t { FILL_MODE_COLOUR = 0, FILL_MODE_FX = 1 };
 enum FillFx : uint8_t {
   FILL_FX_BREATHE = 0,
-  FILL_FX_STROBE = 1,
-  FILL_FX_RAINBOW = 2,
-  FILL_FX_SPARKLE = 3,
-  FILL_FX_SCANNER = 4,
-  FILL_FX_WAVE = 5,
-  FILL_FX_CHASE = 6,
-  FILL_FX_FIRE = 7,
-  FILL_FX_RIPPLE = 8,
-  FILL_FX_COMET = 9,
-  FILL_FX_TWINKLE = 10,
-  FILL_FX_HUE_CYCLE = 11
+  FILL_FX_COLOUR_WASH = 1,
+  FILL_FX_STROBE = 2,
+  FILL_FX_PULSE = 3,
+  FILL_FX_LIGHTNING = 4,
+  FILL_FX_FIRE = 5,
+  FILL_FX_CANDLE = 6,
+  FILL_FX_PAPARAZZI = 7,
+  FILL_FX_POLICE = 8,
+  FILL_FX_AMBULANCE = 9
 };
 const uint8_t FILL_COLOUR_COUNT = 9;
-const uint8_t FILL_FX_COUNT = 12;
+const uint8_t FILL_FX_COUNT = 10;
 bool fillLightActive = false;
 uint8_t fillFaceMask = FILL_FACE_BOTH;
 uint8_t fillMode = FILL_MODE_COLOUR;
 uint8_t fillColourIndex = 0;
 uint8_t fillFxIndex = FILL_FX_BREATHE;
+uint8_t fillFxSpeedPct = 50;
+const uint8_t FILL_FX_SPEED_STEP = 10;
 int fillBrightnessPct = 100;
 bool otaRebootPending = false;
 unsigned long otaRebootAtMs = 0;
@@ -335,9 +352,9 @@ void applyDisplaySettings() {
   uint8_t camPanel = panelBrightnessPercent(matrixCamera);
   uint8_t talPanel = panelBrightnessPercent(matrixTalent);
   if (talentFillAssist) {
-    // Talent fill uses tal_bg; ensure the physical matrix that shows Talent
-    // has enough NeoPixel headroom when screens are flipped.
-    const uint8_t fillPanel = effectiveBrightnessPercent(talBgBrightnessPercent);
+    // Talent fill uses tal_bg at full UI range (like fill-light mode); ensure the
+    // physical matrix that shows Talent has enough NeoPixel headroom when flipped.
+    const uint8_t fillPanel = static_cast<uint8_t>(constrain(talBgBrightnessPercent, 0, 100));
     if (screensSwapped) camPanel = max(camPanel, fillPanel);
     else talPanel = max(talPanel, fillPanel);
   }
@@ -350,7 +367,7 @@ void applyDisplaySettings() {
 }
 
 uint32_t talentAssistFillColor(Adafruit_NeoMatrix& matrix) {
-  const uint8_t pct = effectiveBrightnessPercent(talBgBrightnessPercent);
+  const uint8_t pct = static_cast<uint8_t>(constrain(talBgBrightnessPercent, 0, 100));
   if (pct == 0) return matrix.Color(0, 0, 0);
   const uint8_t panelPercent = max(panelBrightnessPercent(matrix), pct);
   const uint8_t component =
@@ -403,6 +420,9 @@ void persistDisplaySettings() {
   preferences.end();
 }
 
+unsigned long fillSettingsLastPersistMs = 0;
+const unsigned long FILL_SETTINGS_PERSIST_MIN_MS = 600;
+
 void persistFillLightSettings() {
   if (!preferences.begin("tally-store", false)) return;
   preferences.putUChar("fill_bri", constrain(fillBrightnessPct, 0, 100));
@@ -410,7 +430,76 @@ void persistFillLightSettings() {
   preferences.putUChar("fill_mode", fillMode);
   preferences.putUChar("fill_col", fillColourIndex);
   preferences.putUChar("fill_fx", fillFxIndex);
+  preferences.putUChar("fill_spd", constrain(fillFxSpeedPct, 0, 100));
   preferences.end();
+  fillSettingsLastPersistMs = millis();
+}
+
+void persistFillLightSettingsThrottled() {
+  const unsigned long now = millis();
+  if (fillSettingsLastPersistMs != 0 &&
+      now - fillSettingsLastPersistMs < FILL_SETTINGS_PERSIST_MIN_MS) {
+    return;
+  }
+  persistFillLightSettings();
+}
+
+void applyFillMatrixBrightness();
+
+unsigned fillFxSpeedTimeNumerator(uint8_t speedPct) {
+  const uint8_t spd = constrain(speedPct, 0, 100);
+  if (spd <= 50) {
+    return 400u - (static_cast<unsigned>(spd) * 300u + 25u) / 50u;
+  }
+  return 100u - (static_cast<unsigned>(spd - 50) * 75u + 25u) / 50u;
+}
+
+unsigned long fillFxEffectNow(unsigned long now) {
+  const unsigned num = fillFxSpeedTimeNumerator(fillFxSpeedPct);
+  return max(1ul, (now * 100ul) / num);
+}
+
+void stepFillColour(int direction) {
+  if (direction > 0) {
+    fillColourIndex = (fillColourIndex + 1) % FILL_COLOUR_COUNT;
+  } else if (direction < 0) {
+    fillColourIndex =
+        (fillColourIndex + FILL_COLOUR_COUNT - 1) % FILL_COLOUR_COUNT;
+  }
+  persistFillLightSettings();
+}
+
+void stepFillFxIndex(int direction) {
+  if (direction > 0) {
+    fillFxIndex = (fillFxIndex + 1) % FILL_FX_COUNT;
+  } else if (direction < 0) {
+    fillFxIndex = (fillFxIndex + FILL_FX_COUNT - 1) % FILL_FX_COUNT;
+  }
+  persistFillLightSettings();
+}
+
+void stepFillFxSpeed(int direction) {
+  const int delta = direction > 0 ? FILL_FX_SPEED_STEP : -FILL_FX_SPEED_STEP;
+  const int next = constrain(static_cast<int>(fillFxSpeedPct) + delta, 0, 100);
+  if (next == fillFxSpeedPct) return;
+  fillFxSpeedPct = static_cast<uint8_t>(next);
+  persistFillLightSettings();
+}
+
+void stepFillShortUpDown(int direction) {
+  if (fillMode == FILL_MODE_COLOUR) {
+    stepFillColour(direction);
+  } else {
+    stepFillFxSpeed(direction);
+  }
+}
+
+void adjustFillBrightness(int delta) {
+  const int next = constrain(fillBrightnessPct + delta, 0, 100);
+  if (next == fillBrightnessPct) return;
+  fillBrightnessPct = next;
+  applyFillMatrixBrightness();
+  persistFillLightSettingsThrottled();
 }
 
 void loadFillLightSettings() {
@@ -419,14 +508,16 @@ void loadFillLightSettings() {
   fillMode = FILL_MODE_COLOUR;
   fillColourIndex = 0;
   fillFxIndex = FILL_FX_BREATHE;
+  fillFxSpeedPct = 50;
   if (!preferences.begin("tally-store", true)) return;
   fillBrightnessPct = constrain(preferences.getUChar("fill_bri", 100), 0, 100);
-  fillFaceMask = constrain(preferences.getUChar("fill_faces", FILL_FACE_BOTH), 0, 2);
+  fillFaceMask = constrain(preferences.getUChar("fill_faces", FILL_FACE_BOTH), 0, 3);
   fillMode = preferences.getUChar("fill_mode", FILL_MODE_COLOUR) == FILL_MODE_FX
                ? FILL_MODE_FX
                : FILL_MODE_COLOUR;
   fillColourIndex = preferences.getUChar("fill_col", 0) % FILL_COLOUR_COUNT;
   fillFxIndex = preferences.getUChar("fill_fx", FILL_FX_BREATHE) % FILL_FX_COUNT;
+  fillFxSpeedPct = constrain(preferences.getUChar("fill_spd", 50), 0, 100);
   preferences.end();
 }
 
@@ -502,172 +593,116 @@ void drawFillPanel(Adafruit_NeoMatrix& matrix, bool lit, uint8_t intensity) {
     return;
   }
 
-  const unsigned long now = millis();
+  const unsigned long fxNow = fillFxEffectNow(millis());
   auto paintSolid = [&](uint8_t mix) {
     matrix.fillScreen(matrix.Color(scaleColourComponent(baseR, mix),
                                    scaleColourComponent(baseG, mix),
                                    scaleColourComponent(baseB, mix)));
   };
+  auto paintRgb = [&](uint8_t r, uint8_t g, uint8_t b, uint8_t mix) {
+    matrix.fillScreen(matrix.Color(scaleColourComponent(r, mix),
+                                   scaleColourComponent(g, mix),
+                                   scaleColourComponent(b, mix)));
+  };
+  auto breatheTriangle = [&](unsigned periodMs) -> uint8_t {
+    const uint8_t phase = static_cast<uint8_t>((fxNow / periodMs) & 0xFF);
+    return phase < 128 ? phase * 2 : (255 - phase) * 2;
+  };
 
   switch (fillFxIndex) {
+    // Soft cinema-style inhale/exhale on the selected colour.
     case FILL_FX_BREATHE: {
-      const uint8_t phase = static_cast<uint8_t>((now / 8) & 0xFF);
-      const uint8_t triangle = phase < 128 ? phase * 2 : (255 - phase) * 2;
-      paintSolid(scaleColourComponent(intensity, triangle < 32 ? 32 : triangle));
+      const uint8_t triangle = breatheTriangle(22);
+      const uint8_t floor = 56;
+      const uint8_t level = triangle < floor ? floor : triangle;
+      paintSolid(scaleColourComponent(intensity, level));
       break;
     }
+    // Slow, even hue drift across the whole panel.
+    case FILL_FX_COLOUR_WASH: {
+      uint8_t r = 0, g = 0, b = 0;
+      hsvToRgb(static_cast<uint8_t>(fxNow / 90), 210, intensity, r, g, b);
+      matrix.fillScreen(matrix.Color(r, g, b));
+      break;
+    }
+    // Short bursts with longer gaps — usable as a photo strobe.
     case FILL_FX_STROBE: {
-      if (((now / 90) % 2) == 0) paintSolid(intensity);
+      const unsigned t = fxNow % 520;
+      if (t < 70 || (t >= 140 && t < 190)) paintSolid(intensity);
       else matrix.fillScreen(0);
       break;
     }
-    case FILL_FX_RAINBOW: {
-      for (int y = 0; y < 8; y++) {
-        for (int x = 0; x < 8; x++) {
-          const uint8_t hue = static_cast<uint8_t>(x * 16 + y * 8 + (now / 12));
-          uint8_t r = 0, g = 0, b = 0;
-          hsvToRgb(hue, 255, intensity, r, g, b);
-          matrix.drawPixel(x, y, matrix.Color(r, g, b));
-        }
-      }
+    // Double-beat “lub-dub” on the selected colour.
+    case FILL_FX_PULSE: {
+      const unsigned t = fxNow % 1100;
+      uint8_t level = 48;
+      if (t < 90) level = static_cast<uint8_t>(48 + (t * 207) / 90);
+      else if (t < 150) level = static_cast<uint8_t>(255 - ((t - 90) * 207) / 60);
+      else if (t < 240) level = static_cast<uint8_t>(48 + ((t - 150) * 180) / 90);
+      else if (t < 300) level = static_cast<uint8_t>(228 - ((t - 240) * 180) / 60);
+      paintSolid(scaleColourComponent(intensity, level));
       break;
     }
-    case FILL_FX_SPARKLE: {
-      paintSolid(intensity / 6);
-      for (int i = 0; i < 10; i++) {
-        const int x = random(0, 8);
-        const int y = random(0, 8);
-        if (random(0, 3) == 0) {
-          matrix.drawPixel(x, y, matrix.Color(intensity, intensity, intensity));
-        } else {
-          matrix.drawPixel(x, y, matrix.Color(scaleColourComponent(baseR, intensity),
-                                              scaleColourComponent(baseG, intensity),
-                                              scaleColourComponent(baseB, intensity)));
-        }
-      }
+    // Dim ambient with rare bright flashes (storm lightning).
+    case FILL_FX_LIGHTNING: {
+      const unsigned slot = fxNow / 45;
+      const unsigned h = (slot * 2654435761u) ^ (slot >> 5);
+      const bool strike = (h & 0x3FF) < 4;
+      const bool decay = (h & 0x3FF) < 10;
+      uint8_t level = intensity / 14;
+      if (strike) level = intensity;
+      else if (decay) level = intensity / 2;
+      paintSolid(level);
       break;
     }
-    case FILL_FX_SCANNER: {
-      matrix.fillScreen(0);
-      const int pos = static_cast<int>((now / 70) % 14);
-      const int x = pos < 8 ? pos : 14 - pos;
-      for (int y = 0; y < 8; y++) {
-        matrix.drawPixel(x, y, matrix.Color(scaleColourComponent(baseR, intensity),
-                                            scaleColourComponent(baseG, intensity),
-                                            scaleColourComponent(baseB, intensity)));
-        if (x > 0) {
-          matrix.drawPixel(x - 1, y, matrix.Color(scaleColourComponent(baseR, intensity / 3),
-                                                   scaleColourComponent(baseG, intensity / 3),
-                                                   scaleColourComponent(baseB, intensity / 3)));
-        }
-        if (x < 7) {
-          matrix.drawPixel(x + 1, y, matrix.Color(scaleColourComponent(baseR, intensity / 3),
-                                                   scaleColourComponent(baseG, intensity / 3),
-                                                   scaleColourComponent(baseB, intensity / 3)));
-        }
-      }
-      break;
-    }
-    case FILL_FX_WAVE: {
-      const uint8_t t = static_cast<uint8_t>(now / 20);
-      for (int y = 0; y < 8; y++) {
-        for (int x = 0; x < 8; x++) {
-          const uint8_t phase = static_cast<uint8_t>(x * 28 + t);
-          const uint8_t wave = phase < 128 ? phase * 2 : (255 - phase) * 2;
-          const uint8_t mix = scaleColourComponent(intensity, wave < 24 ? 24 : wave);
-          matrix.drawPixel(x, y, matrix.Color(scaleColourComponent(baseR, mix),
-                                              scaleColourComponent(baseG, mix),
-                                              scaleColourComponent(baseB, mix)));
-        }
-      }
-      break;
-    }
-    case FILL_FX_CHASE: {
-      matrix.fillScreen(0);
-      // Perimeter chase around the 8x8 border (28 steps).
-      static const int8_t pathX[28] = {
-        0,1,2,3,4,5,6,7, 7,7,7,7,7,7,7, 6,5,4,3,2,1,0, 0,0,0,0,0,0
-      };
-      static const int8_t pathY[28] = {
-        0,0,0,0,0,0,0,0, 1,2,3,4,5,6,7, 7,7,7,7,7,7,7, 6,5,4,3,2,1
-      };
-      const int head = static_cast<int>((now / 55) % 28);
-      for (int i = 0; i < 5; i++) {
-        const int idx = (head - i + 28) % 28;
-        const uint8_t mix = intensity / (i + 1);
-        matrix.drawPixel(pathX[idx], pathY[idx],
-                         matrix.Color(scaleColourComponent(baseR, mix),
-                                      scaleColourComponent(baseG, mix),
-                                      scaleColourComponent(baseB, mix)));
-      }
-      break;
-    }
+    // Warm panel flicker (campfire / torch), uniform across the face.
     case FILL_FX_FIRE: {
-      for (int y = 0; y < 8; y++) {
-        for (int x = 0; x < 8; x++) {
-          const uint8_t heat = static_cast<uint8_t>(
-              constrain(40 + (7 - y) * 28 + random(0, 50) - (abs(x - 3) + abs(x - 4)) * 8, 0, 255));
-          const uint8_t mix = scaleColourComponent(intensity, heat);
-          // Bias toward warm even when base colour is cool.
-          const uint8_t r = scaleColourComponent(max(baseR, static_cast<uint8_t>(180)), mix);
-          const uint8_t g = scaleColourComponent(min(baseG, static_cast<uint8_t>(120)), mix / 2);
-          const uint8_t b = scaleColourComponent(min(baseB, static_cast<uint8_t>(40)), mix / 6);
-          matrix.drawPixel(x, y, matrix.Color(r, g, b));
-        }
-      }
+      const uint8_t flicker =
+          static_cast<uint8_t>(165 + ((fxNow / 18) * 41u + (fxNow >> 4)) % 90);
+      const uint8_t r = max(baseR, static_cast<uint8_t>(210));
+      const uint8_t g = min(max(baseG, static_cast<uint8_t>(55)), static_cast<uint8_t>(130));
+      const uint8_t b = min(baseB, static_cast<uint8_t>(35));
+      paintRgb(r, g, b, scaleColourComponent(intensity, flicker));
       break;
     }
-    case FILL_FX_RIPPLE: {
-      matrix.fillScreen(0);
-      const int radius = static_cast<int>((now / 80) % 8);
-      for (int y = 0; y < 8; y++) {
-        for (int x = 0; x < 8; x++) {
-          const int dx = x - 3;
-          const int dy = y - 3;
-          const int dist = (dx * dx + dy * dy + 1) / 2; // rough ring distance
-          const int delta = abs(dist - radius);
-          if (delta <= 1) {
-            const uint8_t mix = delta == 0 ? intensity : intensity / 3;
-            matrix.drawPixel(x, y, matrix.Color(scaleColourComponent(baseR, mix),
-                                                scaleColourComponent(baseG, mix),
-                                                scaleColourComponent(baseB, mix)));
-          }
-        }
-      }
+    // Slow warm swell with gentle flame-like jitter.
+    case FILL_FX_CANDLE: {
+      const uint8_t triangle = breatheTriangle(32);
+      const uint8_t jitter =
+          static_cast<uint8_t>(235 + ((fxNow / 22) * 17u + (fxNow >> 3)) % 20);
+      const uint8_t level = scaleColourComponent(triangle < 80 ? 80 : triangle, jitter);
+      const uint8_t r = max(baseR, static_cast<uint8_t>(255));
+      const uint8_t g = max(min(baseG, static_cast<uint8_t>(200)), static_cast<uint8_t>(120));
+      const uint8_t b = min(baseB, static_cast<uint8_t>(60));
+      paintRgb(r, g, b, scaleColourComponent(intensity, level));
       break;
     }
-    case FILL_FX_COMET: {
-      matrix.fillScreen(0);
-      const int t = static_cast<int>((now / 40) % 20);
-      for (int i = 0; i < 6; i++) {
-        const int cell = t - i;
-        if (cell < 0 || cell > 7) continue;
-        const uint8_t mix = intensity / (i + 1);
-        matrix.drawPixel(cell, cell, matrix.Color(scaleColourComponent(baseR, mix),
-                                                  scaleColourComponent(baseG, mix),
-                                                  scaleColourComponent(baseB, mix)));
-      }
+    // TV-room flicker plus occasional camera-flash pops.
+    case FILL_FX_PAPARAZZI: {
+      const unsigned bucket = fxNow / 35;
+      const uint8_t tv = static_cast<uint8_t>(175 + ((bucket * 41u + (bucket >> 4)) & 0x4F));
+      const bool flash = ((bucket * 0x9E37u) & 0xFFu) > 248;
+      paintSolid(flash ? intensity : scaleColourComponent(intensity, tv));
       break;
     }
-    case FILL_FX_TWINKLE: {
-      paintSolid(intensity / 10);
-      for (int i = 0; i < 6; i++) {
-        // Deterministic-ish twinkle positions from time buckets.
-        const unsigned seed = static_cast<unsigned>((now / 180) + i * 37);
-        const int x = static_cast<int>((seed * 17) % 8);
-        const int y = static_cast<int>((seed * 29) % 8);
-        const uint8_t flicker = static_cast<uint8_t>(128 + ((seed * 13) & 0x7F));
-        const uint8_t mix = scaleColourComponent(intensity, flicker);
-        matrix.drawPixel(x, y, matrix.Color(scaleColourComponent(baseR, mix),
-                                            scaleColourComponent(baseG, mix),
-                                            scaleColourComponent(baseB, mix)));
-      }
+    // Alternating red / blue emergency wash (ignores base colour).
+    case FILL_FX_POLICE: {
+      const bool blue = ((fxNow / 320) % 2) == 0;
+      if (blue) paintRgb(0, 48, 255, intensity);
+      else paintRgb(255, 0, 0, intensity);
       break;
     }
-    case FILL_FX_HUE_CYCLE:
+    // Fast red / white emergency pattern.
+    case FILL_FX_AMBULANCE: {
+      const int phase = static_cast<int>((fxNow / 110) % 4);
+      if (phase == 0 || phase == 1) paintRgb(255, 0, 0, intensity);
+      else if (phase == 2) paintRgb(255, 255, 255, intensity);
+      else matrix.fillScreen(0);
+      break;
+    }
     default: {
       uint8_t r = 0, g = 0, b = 0;
-      hsvToRgb(static_cast<uint8_t>(now / 20), 255, intensity, r, g, b);
+      hsvToRgb(static_cast<uint8_t>(fxNow / 90), 210, intensity, r, g, b);
       matrix.fillScreen(matrix.Color(r, g, b));
       break;
     }
@@ -825,6 +860,11 @@ void drawHotspotIcon(int offsetX, uint8_t red, uint8_t green, uint8_t blue);
 void drawMenuIconAt(int offsetX, const uint8_t icon[8], uint32_t iconColor);
 void drawSwapIconAt(int offsetX, uint32_t iconColor);
 void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue);
+void drawPortalTallyPreviewBackground(Adafruit_NeoMatrix& matrix, int offsetX, int bgPercent);
+void drawPortalBrightnessTestFace(Adafruit_NeoMatrix& matrix, int offsetX, int textPercent,
+                                  int bgPercent);
+bool hotspotFeedbackActive();
+void renderHotspotFeedbackOverlay();
 bool stationWifiConnected();
 bool isFullyOk();
 void renderTallyPanels();
@@ -848,7 +888,9 @@ void renderSystem() {
     return;
   }
   renderStatusUi();
-  if (opSwapFeedbackUntilMs != 0 && millis() < opSwapFeedbackUntilMs) {
+  if (hotspotFeedbackActive()) {
+    renderHotspotFeedbackOverlay();
+  } else if (opSwapFeedbackUntilMs != 0 && millis() < opSwapFeedbackUntilMs) {
     Adafruit_NeoMatrix* front = matForOffset(0);
     front->fillRect(localX(0), 0, 8, 8, 0);
     const uint32_t iconColor = screensSwapped
@@ -866,6 +908,10 @@ void renderTallyPanels() {
   const int backLocalX = localX(backX);
   Adafruit_NeoMatrix* frontDisplay = matForOffset(frontX);
   const int frontLocalX = localX(frontX);
+  if (hotspotFeedbackActive()) {
+    renderHotspotFeedbackOverlay();
+    return;
+  }
   if (opSwapFeedbackUntilMs != 0 && millis() < opSwapFeedbackUntilMs) {
     frontDisplay->fillRect(frontLocalX, 0, 8, 8, 0);
     const uint32_t iconColor = screensSwapped
@@ -880,6 +926,14 @@ void renderTallyPanels() {
         drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
       }
     }
+    return;
+  }
+
+  if (portalBrightnessTestActive && captivePortalActive) {
+    drawPortalBrightnessTestFace(*frontDisplay, frontX, camTextBrightnessPercent,
+                                 camBgBrightnessPercent);
+    drawPortalBrightnessTestFace(*backDisplay, backX, talTextBrightnessPercent,
+                                 talBgBrightnessPercent);
     return;
   }
 
@@ -929,6 +983,31 @@ void drawSwapIconAt(int offsetX, uint32_t iconColor) {
   drawMenuIconAt(offsetX, SWAP_ICON, iconColor);
 }
 
+void drawPortalTallyPreviewBackground(Adafruit_NeoMatrix& matrix, int offsetX, int bgPercent) {
+  const int lx = localX(offsetX);
+  const uint8_t bgPct = effectiveBrightnessPercent(bgPercent);
+  const uint32_t redHalf = colorAtBrightness(matrix, 255, 0, 0, bgPct);
+  const uint32_t greenHalf = colorAtBrightness(matrix, 0, 255, 0, bgPct);
+  for (int y = 0; y < 8; y++) {
+    for (int x = 0; x < 4; x++) {
+      matrix.drawPixel(lx + x, y, redHalf);
+    }
+    for (int x = 4; x < 8; x++) {
+      matrix.drawPixel(lx + x, y, greenHalf);
+    }
+  }
+}
+
+void drawPortalBrightnessTestFace(Adafruit_NeoMatrix& matrix, int offsetX, int textPercent,
+                                  int bgPercent) {
+  drawPortalTallyPreviewBackground(matrix, offsetX, bgPercent);
+  if (!shouldHideCameraDigit()) {
+    const uint8_t textPct = effectiveBrightnessPercent(textPercent);
+    drawCameraDigit(offsetX, targetCameraNum,
+                    colorAtBrightness(matrix, 255, 255, 255, textPct));
+  }
+}
+
 void drawMenuIconAt(int offsetX, const uint8_t icon[8], uint32_t iconColor) {
   Adafruit_NeoMatrix* m = matForOffset(offsetX);
   const int lx = localX(offsetX);
@@ -953,6 +1032,21 @@ void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue) {
     return;
   }
   red = 255; green = 255; blue = 255;
+}
+
+bool hotspotFeedbackActive() {
+  return opHotspotFeedbackUntilMs != 0 && millis() < opHotspotFeedbackUntilMs;
+}
+
+void renderHotspotFeedbackOverlay() {
+  uint8_t iconR, iconG, iconB;
+  hotspotIconRgb(iconR, iconG, iconB);
+  for (int offsetX = 0; offsetX <= 8; offsetX += 8) {
+    Adafruit_NeoMatrix* m = matForOffset(offsetX);
+    const int lx = localX(offsetX);
+    m->fillRect(lx, 0, 8, 8, 0);
+    drawHotspotIconAt(offsetX, textColor(*m, iconR, iconG, iconB));
+  }
 }
 
 void showBootSplash() {
@@ -1803,6 +1897,7 @@ void stopHotspotHardware() {
   Serial.println("[hotspot] SoftAP stop");
   dnsServer.stop();
   captivePortalActive = false;
+  portalBrightnessTestActive = false;
   WiFi.softAPdisconnect(false);
   WiFi.mode(WIFI_STA);
 }
@@ -1929,12 +2024,7 @@ void previewDisplaySettings() {
     }
     brightnessPreview = previewArg != 0;
   }
-  if (!brightnessPreview) {
-    camText = committedCamTextBrightnessPercent;
-    camBg = committedCamBgBrightnessPercent;
-    talText = committedTalTextBrightnessPercent;
-    talBg = committedTalBgBrightnessPercent;
-  }
+  portalBrightnessTestActive = brightnessPreview;
   applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
                         newHideCameraNumber, newAdvancedCamera, newTalentFillAssist);
   const int previousCamera = targetCameraNum;
@@ -2243,6 +2333,7 @@ void handleConfigExport() {
   fill["mode"] = fillMode;
   fill["colour"] = fillColourIndex;
   fill["fx"] = fillFxIndex;
+  fill["fxSpeed"] = fillFxSpeedPct;
 
   String payload;
   serializeJsonPretty(doc, payload);
@@ -2286,6 +2377,7 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   uint8_t newFillMode = fillMode;
   uint8_t newFillCol = fillColourIndex;
   uint8_t newFillFx = fillFxIndex;
+  uint8_t newFillFxSpeed = fillFxSpeedPct;
 
   if (doc["wifi"].is<JsonObject>()) {
     JsonObject wifi = doc["wifi"].as<JsonObject>();
@@ -2365,7 +2457,7 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
       newFillBri = constrain(fill["brightness"].as<int>(), 0, 100);
     }
     if (!fill["faces"].isNull()) {
-      newFillFaces = constrain(fill["faces"].as<int>(), 0, 2);
+      newFillFaces = constrain(fill["faces"].as<int>(), 0, 3);
     }
     if (!fill["mode"].isNull()) {
       newFillMode = fill["mode"].as<int>() == FILL_MODE_FX ? FILL_MODE_FX : FILL_MODE_COLOUR;
@@ -2375,6 +2467,9 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     }
     if (!fill["fx"].isNull()) {
       newFillFx = static_cast<uint8_t>(fill["fx"].as<int>() % FILL_FX_COUNT);
+    }
+    if (!fill["fxSpeed"].isNull()) {
+      newFillFxSpeed = constrain(fill["fxSpeed"].as<int>(), 0, 100);
     }
   }
 
@@ -2406,6 +2501,7 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   fillMode = newFillMode;
   fillColourIndex = newFillCol;
   fillFxIndex = newFillFx;
+  fillFxSpeedPct = newFillFxSpeed;
   syncCommittedBrightness();
   persistDisplaySettings();
   persistFillLightSettings();
@@ -2717,6 +2813,12 @@ void handleButtons() {
   static unsigned long setPendingUntilMs = 0;
   static unsigned long setHoldSinceMs = 0;
   static bool setHoldConsumed = false;
+  static unsigned long upHoldSinceMs = 0;
+  static bool upHoldConsumed = false;
+  static unsigned long upBrightnessRepeatMs = 0;
+  static unsigned long downHoldSinceMs = 0;
+  static bool downHoldConsumed = false;
+  static unsigned long downBrightnessRepeatMs = 0;
   static unsigned long lastDebounceTimeUp = 0;
   static unsigned long lastDebounceTimeSet = 0;
   static unsigned long lastDebounceTimeDown = 0;
@@ -2740,6 +2842,10 @@ void handleButtons() {
     setClickCount = 0;
     setHoldSinceMs = 0;
     setHoldConsumed = false;
+    upHoldSinceMs = 0;
+    upHoldConsumed = false;
+    downHoldSinceMs = 0;
+    downHoldConsumed = false;
     lastUpState = readingUp;
     lastSetState = readingSet;
     lastDownState = readingDown;
@@ -2764,10 +2870,9 @@ void handleButtons() {
         if (setClickCount == 0) {
           setClickCount = 1;
           setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-        } else {
-          setClickCount = 0;
-          fillMode = (fillMode == FILL_MODE_COLOUR) ? FILL_MODE_FX : FILL_MODE_COLOUR;
-          persistFillLightSettings();
+        } else if (setClickCount == 1) {
+          setClickCount = 2;
+          setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
         }
       } else if (setClickCount == 0) {
         setClickCount = 1;
@@ -2782,6 +2887,7 @@ void handleButtons() {
         } else {
           enableHotspotFromButton();
         }
+        opHotspotFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
       }
       setHoldSinceMs = 0;
     }
@@ -2804,23 +2910,45 @@ void handleButtons() {
     const bool wasUp = upStable;
     upStable = readingUp;
     if (wasUp == HIGH && upStable == LOW) {
+      upHoldSinceMs = currentTime;
+      upHoldConsumed = false;
+      upBrightnessRepeatMs = 0;
       if (upClickCount == 0) {
         upClickCount = 1;
         upPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
       } else if (fillLightActive) {
         upClickCount = 0;
-        if (fillMode == FILL_MODE_COLOUR) {
-          fillColourIndex = (fillColourIndex + 1) % FILL_COLOUR_COUNT;
-        } else {
-          fillFxIndex = (fillFxIndex + 1) % FILL_FX_COUNT;
+        upPendingUntilMs = 0;
+        if (fillMode == FILL_MODE_FX) {
+          stepFillFxIndex(1);
         }
-        persistFillLightSettings();
       } else {
         upClickCount = 0;
         cameraRotation = (cameraRotation + 1) % 4;
         applyDisplaySettings();
         persistDisplaySettings();
       }
+    } else if (wasUp == LOW && upStable == HIGH) {
+      if (upHoldConsumed) {
+        upClickCount = 0;
+        upPendingUntilMs = 0;
+        persistFillLightSettings();
+      }
+      upHoldSinceMs = 0;
+      upHoldConsumed = false;
+    }
+  }
+
+  if (fillLightActive && upStable == LOW && upHoldSinceMs != 0) {
+    if (!upHoldConsumed && currentTime - upHoldSinceMs >= FILL_BRIGHTNESS_HOLD_MS) {
+      upHoldConsumed = true;
+      upClickCount = 0;
+      upPendingUntilMs = 0;
+      adjustFillBrightness(-FILL_BRIGHTNESS_STEP);
+      upBrightnessRepeatMs = currentTime;
+    } else if (upHoldConsumed && currentTime - upBrightnessRepeatMs >= FILL_BRIGHTNESS_REPEAT_MS) {
+      adjustFillBrightness(-FILL_BRIGHTNESS_STEP);
+      upBrightnessRepeatMs = currentTime;
     }
   }
 
@@ -2832,30 +2960,52 @@ void handleButtons() {
     const bool wasDown = downStable;
     downStable = readingDown;
     if (wasDown == HIGH && downStable == LOW) {
+      downHoldSinceMs = currentTime;
+      downHoldConsumed = false;
+      downBrightnessRepeatMs = 0;
       if (downClickCount == 0) {
         downClickCount = 1;
         downPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
       } else if (fillLightActive) {
         downClickCount = 0;
-        if (fillMode == FILL_MODE_COLOUR) {
-          fillColourIndex = (fillColourIndex + FILL_COLOUR_COUNT - 1) % FILL_COLOUR_COUNT;
-        } else {
-          fillFxIndex = (fillFxIndex + FILL_FX_COUNT - 1) % FILL_FX_COUNT;
+        downPendingUntilMs = 0;
+        if (fillMode == FILL_MODE_FX) {
+          stepFillFxIndex(-1);
         }
-        persistFillLightSettings();
       } else {
         downClickCount = 0;
         cameraRotation = (cameraRotation + 3) % 4;
         applyDisplaySettings();
         persistDisplaySettings();
       }
+    } else if (wasDown == LOW && downStable == HIGH) {
+      if (downHoldConsumed) {
+        downClickCount = 0;
+        downPendingUntilMs = 0;
+        persistFillLightSettings();
+      }
+      downHoldSinceMs = 0;
+      downHoldConsumed = false;
+    }
+  }
+
+  if (fillLightActive && downStable == LOW && downHoldSinceMs != 0) {
+    if (!downHoldConsumed && currentTime - downHoldSinceMs >= FILL_BRIGHTNESS_HOLD_MS) {
+      downHoldConsumed = true;
+      downClickCount = 0;
+      downPendingUntilMs = 0;
+      adjustFillBrightness(FILL_BRIGHTNESS_STEP);
+      downBrightnessRepeatMs = currentTime;
+    } else if (downHoldConsumed &&
+               currentTime - downBrightnessRepeatMs >= FILL_BRIGHTNESS_REPEAT_MS) {
+      adjustFillBrightness(FILL_BRIGHTNESS_STEP);
+      downBrightnessRepeatMs = currentTime;
     }
   }
 
   if (upClickCount == 1 && currentTime >= upPendingUntilMs) {
     if (fillLightActive) {
-      fillBrightnessPct = constrain(fillBrightnessPct + FILL_BRIGHTNESS_STEP, 0, 100);
-      persistFillLightSettings();
+      stepFillShortUpDown(1);
     } else {
       applyLocalCameraSelection(targetCameraNum - 1, "op up");
     }
@@ -2863,8 +3013,7 @@ void handleButtons() {
   }
   if (downClickCount == 1 && currentTime >= downPendingUntilMs) {
     if (fillLightActive) {
-      fillBrightnessPct = constrain(fillBrightnessPct - FILL_BRIGHTNESS_STEP, 0, 100);
-      persistFillLightSettings();
+      stepFillShortUpDown(-1);
     } else {
       applyLocalCameraSelection(targetCameraNum + 1, "op down");
     }
@@ -2873,7 +3022,10 @@ void handleButtons() {
   if (setClickCount != 0 && currentTime >= setPendingUntilMs) {
     if (fillLightActive) {
       if (setClickCount == 1) {
-        fillFaceMask = static_cast<uint8_t>((fillFaceMask + 1) % 3);
+        fillFaceMask = FILL_FACE_NEXT[constrain(fillFaceMask, 0, 3)];
+        persistFillLightSettings();
+      } else if (setClickCount == 2) {
+        fillMode = (fillMode == FILL_MODE_COLOUR) ? FILL_MODE_FX : FILL_MODE_COLOUR;
         persistFillLightSettings();
       }
     } else if (setClickCount == 1) {

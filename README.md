@@ -218,19 +218,23 @@ Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Ho
 | Flip Operator / Talent screens | Double-click **SET** |
 | Toggle setup hotspot | Triple-click **SET** |
 | Display brightness | Captive portal **Display** section: separate **Operator** / **Talent** text and background sliders (UI 0–100% maps to ~0–60% NeoPixel output); turn **Test** on for live LED preview while adjusting, off to apply only when you **Save** |
-| Talent fill (portal) | Enable **Talent fill** in the captive portal: Operator keeps normal tally; Talent becomes a white fill light (brightness = Talent **Bg** slider). Stays in tally mode — Wi‑Fi / Tally Arbiter keep running |
+| Talent fill (portal) | Enable **Talent fill** in the captive portal: Operator keeps normal tally; Talent becomes a white fill light (Talent **Bg** slider 0–100% uses the full NeoPixel range, like fill-light mode). Stays in tally mode — Wi‑Fi / Tally Arbiter keep running |
 
 **Fill light mode** (Wi‑Fi and tally pause; device is a standalone light)
 | Action | How |
 |--------|-----|
-| Lit faces | Short **SET** cycles Operator → Talent → both |
+| Lit faces | Short **SET** cycles both → Talent → Operator → off |
 | Colour / FX mode | Double-click **SET** |
-| Brightness ± | Short **UP** / **DOWN** (0–100% uses the full NeoPixel range, not the tally ~60% cap) |
-| Next / previous colour or FX | Double-click **UP** / **DOWN** |
+| Exit fill light | Hold **SET** ~5s (same gesture as enter, from either mode) |
+| Brightness ± | Hold **UP** / **DOWN** (first step after ~0.45s, then repeats every ~0.17s while held; 0–100% uses the full NeoPixel range, not the tally ~60% cap) |
+| **Colour** mode · next / previous colour | Short **UP** / **DOWN** |
+| **FX** mode · effect speed ± | Short **UP** / **DOWN** (saved as 0–100, default 50; steps of 10) |
+| **FX** mode · next / previous effect | Double-click **UP** / **DOWN** |
+| **Colour** mode · double **UP** / **DOWN** | No action |
 
 Colours (Colour mode): white → warm white → red → orange → yellow → green → cyan → blue → magenta.
 
-FX: **breathe**, **strobe**, **rainbow**, **sparkle**, **scanner**, **wave**, **chase**, **fire**, **ripple**, **comet**, **twinkle**, **hue cycle** (colour-based FX keep the current colour).
+FX (photography / panel-style): **breathe**, **colour wash**, **strobe**, **pulse**, **lightning**, **fire**, **candle**, **paparazzi**, **police**, **ambulance** — effects that use your selected colour keep it except **police**, **ambulance**, and **colour wash**.
 
 ## FAQ
 

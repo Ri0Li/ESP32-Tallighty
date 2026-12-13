@@ -15,17 +15,15 @@ const FILL_COLOUR_KEYS = [
 
 const FILL_FX_KEYS = [
   "fillFxBreathe",
+  "fillFxColourWash",
   "fillFxStrobe",
-  "fillFxRainbow",
-  "fillFxSparkle",
-  "fillFxScanner",
-  "fillFxWave",
-  "fillFxChase",
+  "fillFxPulse",
+  "fillFxLightning",
   "fillFxFire",
-  "fillFxRipple",
-  "fillFxComet",
-  "fillFxTwinkle",
-  "fillFxHueCycle",
+  "fillFxCandle",
+  "fillFxPaparazzi",
+  "fillFxPolice",
+  "fillFxAmbulance",
 ];
 
 const I18N = {
@@ -96,6 +94,7 @@ const I18N = {
     fillFaceOperator: "Operator",
     fillFaceTalent: "Talent",
     fillFaceBoth: "Both",
+    fillFaceOff: "Off",
     fillMode: "Mode",
     fillModeColour: "Colour",
     fillModeFx: "FX",
@@ -111,17 +110,15 @@ const I18N = {
     fillColBlue: "Blue",
     fillColMagenta: "Magenta",
     fillFxBreathe: "Breathe",
+    fillFxColourWash: "Colour wash",
     fillFxStrobe: "Strobe",
-    fillFxRainbow: "Rainbow",
-    fillFxSparkle: "Sparkle",
-    fillFxScanner: "Scanner",
-    fillFxWave: "Wave",
-    fillFxChase: "Chase",
+    fillFxPulse: "Pulse",
+    fillFxLightning: "Lightning",
     fillFxFire: "Fire",
-    fillFxRipple: "Ripple",
-    fillFxComet: "Comet",
-    fillFxTwinkle: "Twinkle",
-    fillFxHueCycle: "Hue cycle",
+    fillFxCandle: "Candle",
+    fillFxPaparazzi: "Paparazzi",
+    fillFxPolice: "Police",
+    fillFxAmbulance: "Ambulance",
     wifiSsid: "Wi‑Fi SSID",
     wifiPass: "Wi‑Fi password",
     hotspotPass: "Hotspot password",
@@ -206,6 +203,7 @@ const I18N = {
     fillFaceOperator: "操作員",
     fillFaceTalent: "人才",
     fillFaceBoth: "兩面",
+    fillFaceOff: "關",
     fillMode: "模式",
     fillModeColour: "顏色",
     fillModeFx: "效果",
@@ -221,17 +219,15 @@ const I18N = {
     fillColBlue: "藍",
     fillColMagenta: "紫紅",
     fillFxBreathe: "呼吸",
-    fillFxStrobe: "閃爍",
-    fillFxRainbow: "彩虹",
-    fillFxSparkle: "火花",
-    fillFxScanner: "掃描",
-    fillFxWave: "波浪",
-    fillFxChase: "追逐",
+    fillFxColourWash: "幻彩",
+    fillFxStrobe: "頻閃",
+    fillFxPulse: "脈搏",
+    fillFxLightning: "閃電",
     fillFxFire: "火焰",
-    fillFxRipple: "漣漪",
-    fillFxComet: "彗星",
-    fillFxTwinkle: "閃爍星",
-    fillFxHueCycle: "色相循環",
+    fillFxCandle: "蠟燭",
+    fillFxPaparazzi: "狗仔閃光",
+    fillFxPolice: "警燈",
+    fillFxAmbulance: "救護",
     wifiSsid: "Wi‑Fi 名稱",
     wifiPass: "Wi‑Fi 密碼",
     hotspotPass: "熱點密碼",
@@ -369,7 +365,12 @@ function maskSecret(value, show) {
 }
 
 function fillFaceLabel(faces) {
-  const map = { 0: tr("fillFaceOperator"), 1: tr("fillFaceTalent"), 2: tr("fillFaceBoth") };
+  const map = {
+    0: tr("fillFaceOperator"),
+    1: tr("fillFaceTalent"),
+    2: tr("fillFaceBoth"),
+    3: tr("fillFaceOff"),
+  };
   return map[faces] ?? String(faces);
 }
 
@@ -493,8 +494,13 @@ function populateFillOptionLabels() {
   $("fillFx")?.querySelectorAll("option").forEach((o) => {
     if (o.dataset.i) o.textContent = tr(o.dataset.i);
   });
-  ["fillFaceOperator", "fillFaceTalent", "fillFaceBoth"].forEach((key, i) => {
-    const opt = $(`fillFaces`)?.querySelector(`option[value="${i}"]`);
+  [
+    ["fillFaceOperator", 0],
+    ["fillFaceTalent", 1],
+    ["fillFaceBoth", 2],
+    ["fillFaceOff", 3],
+  ].forEach(([key, val]) => {
+    const opt = $("fillFaces")?.querySelector(`option[value="${val}"]`);
     if (opt) opt.textContent = tr(key);
   });
 }
