@@ -445,67 +445,41 @@ input::placeholder { color: var(--muted); }
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.hsl-sliders {
+.colour-sliders {
   display: grid;
-  gap: calc(var(--gap) * 1.2);
-}
-.hsl-field { gap: calc(var(--u) * 1); }
-.hsl-label-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--gap);
+  align-items: stretch;
 }
-.hsl-label-row label {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted);
+.colour-sliders .face-title { text-align: center; padding-left: 0; }
+.colour-sliders .face-pills { grid-template-columns: 1fr; justify-items: center; }
+.colour-sliders .face-pills .pill {
+  width: 75%;
+  max-width: 100%;
 }
-.hsl-value {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.hsl-range {
-  width: 100%;
-  height: calc(var(--u) * 6);
-  min-height: calc(var(--u) * 6);
-  padding: 0 calc(var(--u) * 1.2);
-  border-radius: var(--r);
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.hsl-range:focus { outline: none; }
-.hsl-range::-webkit-slider-runnable-track {
-  height: calc(var(--u) * 1.6);
-  border-radius: 999px;
+.pill.hsl-pill {
+  --ring-c: 263.89;
   background: var(--pill-track);
 }
-.hsl-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: calc(var(--u) * 5.4);
-  height: calc(var(--u) * 5.4);
-  margin-top: calc(var(--u) * -1.9);
-  border: 0;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.14);
+.pill.hsl-pill .fill { display: none; }
+.pill-ring {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 68%;
+  max-width: calc(var(--u) * 22);
+  transform: translate(-50%, -50%) rotate(-90deg);
+  pointer-events: none;
 }
-.hsl-range::-moz-range-track {
-  height: calc(var(--u) * 1.6);
-  border-radius: 999px;
-  background: var(--pill-track);
-  border: 0;
+.pill-ring .ring-track,
+.pill-ring .ring-val {
+  fill: none;
+  stroke-width: 7;
 }
-.hsl-range::-moz-range-thumb {
-  width: calc(var(--u) * 5.4);
-  height: calc(var(--u) * 5.4);
-  border: 0;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.14);
+.pill-ring .ring-track { stroke: rgba(120,120,128,.42); }
+.pill-ring .ring-val {
+  stroke-linecap: round;
+  stroke-dasharray: var(--ring-c);
+  stroke-dashoffset: calc(var(--ring-c) * (1 - var(--v) * 0.01));
+  stroke: rgba(255,255,255,.92);
 }
