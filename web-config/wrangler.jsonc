@@ -1,4 +1,5 @@
 {
+  // Canonical config when cwd is web-config/. Repo root uses ../wrangler.jsonc for CI (`npx wrangler deploy`).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tallighty-config",
   "compatibility_date": "2025-12-13",

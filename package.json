@@ -1,0 +1,12 @@
+{
+  "name": "esp32-tallighty",
+  "private": true,
+  "description": "ESP32 Tallighty firmware; root package exists for Cloudflare Workers Builds deploy from repo root.",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "deploy:web-config": "npm --prefix web-config run deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.54.0"
+  }
+}

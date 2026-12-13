@@ -43,16 +43,36 @@ Open the URL Wrangler prints (usually `http://localhost:8787`).
 ## Deploy to Cloudflare
 
 1. [Install Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) and log in: `npx wrangler login`
-2. From `web-config/`:
+2. Deploy (either path deploys the same Worker `tallighty-config`):
+
+**From repo root** (matches Cloudflare Workers Builds):
+
+```bash
+npm install
+npx wrangler deploy
+# or: npm run deploy
+```
+
+**From `web-config/`** (local dev workflow):
 
 ```bash
 npm install
 npm run deploy
 ```
 
+### Cloudflare Workers Builds
+
+| Setting | Value |
+|--------|--------|
+| **Root directory** | `/` (repository root; default) |
+| **Build command** | `npm install` (optional; installs root `wrangler`) |
+| **Deploy command** | `npx wrangler deploy` or `npm run deploy` |
+
+Do **not** point Builds root at `web-config` unless you change the deploy command to run there without the repo-root `wrangler.jsonc` — the root config uses `assets.directory = "./web-config/public"`.
+
 3. In the Cloudflare dashboard, attach a **custom domain** or use the `*.workers.dev` hostname Wrangler reports.
 
-Change the Worker name in `wrangler.jsonc` (`name`) if you need a different subdomain.
+Change the Worker name in both `wrangler.jsonc` files (`name`, repo root and `web-config/`) if you need a different subdomain.
 
 ## Files
 
