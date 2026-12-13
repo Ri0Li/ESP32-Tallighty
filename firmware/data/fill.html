@@ -92,24 +92,24 @@
           <p class="face-title" data-i="fillSaturation">Saturation</p>
           <p class="face-title" data-i="fillLightness">Lightness</p>
           <div class="face-pills">
-            <div class="pill hsl-pill hue-pill" id="fillHuePill" style="--v:0;--hue:0">
-              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
+            <div class="pill hue-track" id="fillHuePill" style="--v:0">
+              <div class="fill"></div>
               <span class="cap" id="fillHueLabel" data-i="fillHue">Hue</span>
               <output id="fillHueValue">0°</output>
               <input id="fillHue" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
             </div>
           </div>
           <div class="face-pills">
-            <div class="pill hsl-pill sat-pill" id="fillSatPill" style="--v:0;--hue:0">
-              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
+            <div class="pill sat-track" id="fillSatPill" style="--v:0;--hue:0">
+              <div class="fill"></div>
               <span class="cap" id="fillSatLabel" data-i="fillSaturation">Saturation</span>
               <output id="fillSatValue">0%</output>
               <input id="fillSat" type="range" min="0" max="100" value="0" aria-labelledby="fillSatLabel">
             </div>
           </div>
           <div class="face-pills">
-            <div class="pill hsl-pill light-pill" id="fillLightPill" style="--v:100;--hue:0">
-              <svg class="pill-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track" cx="50" cy="50" r="42"/><circle class="ring-val" cx="50" cy="50" r="42"/></svg>
+            <div class="pill light-track" id="fillLightPill" style="--v:100">
+              <div class="fill"></div>
               <span class="cap" id="fillLightLabel" data-i="fillLightness">Lightness</span>
               <output id="fillLightValue">100%</output>
               <input id="fillLight" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
@@ -311,9 +311,11 @@
       $("fillHuePill").style.setProperty("--v", (h / 360 * 100).toFixed(1));
       $("fillSatPill").style.setProperty("--v", s);
       $("fillLightPill").style.setProperty("--v", l);
-      $("fillHuePill").style.setProperty("--hue", h);
       $("fillSatPill").style.setProperty("--hue", h);
-      $("fillLightPill").style.setProperty("--hue", h);
+      const satFill = $("fillSatPill").querySelector(".fill");
+      if (satFill) satFill.style.background = `hsl(${h}, 100%, 50%)`;
+      const hueFill = $("fillHuePill").querySelector(".fill");
+      if (hueFill) hueFill.style.background = `hsl(${h}, 100%, 50%)`;
     };
     const isLocalPortal = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     const portalModeDest = fill =>

@@ -281,9 +281,8 @@ input::placeholder { color: var(--muted); }
   grid-row: auto;
   width: 100%;
   height: auto;
-  min-height: calc(var(--u) * 26);
   min-width: 0;
-  aspect-ratio: 1 / 3.05;
+  aspect-ratio: 1;
 }
 .cc {
   display: grid;

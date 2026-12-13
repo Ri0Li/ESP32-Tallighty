@@ -203,7 +203,7 @@ Listener identity (`listener_id`) is not exported — each chip keeps its own.
 
 **Optional:** copy an export to `firmware/data/import-config.json` before `uploadfs`; firmware applies it once at boot and deletes the file (handy for factory provisioning without the web site).
 
-On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot — default password is `ts` plus those 6 digits (from the chip MAC; changeable in the portal **Hotspot** section) — and open `http://192.168.4.1` for **tally setup** (camera, display, Wi‑Fi, server). **Fill light** uses the **same SSID and password** but a separate page: `http://192.168.4.1/fill` (or captive redirect to the fill portal while in fill mode). The Cloudflare config simulator does not show fill controls; configure fill on the device AP or via exported JSON.
+On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot — default password is `ts` plus those 6 digits (from the chip MAC; changeable in the portal **Hotspot** section) — and open `http://192.168.4.1` for tally setup. Fill light: same hotspot, `http://192.168.4.1/fill`.
 
 Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
 
@@ -219,14 +219,10 @@ Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Ho
 | Hide / show camera number | Short **SET** |
 | Flip Operator / Talent screens | Double-click **SET** |
 | Toggle setup hotspot | Hold **UP** or **DOWN** ~1.5s (Wi‑Fi icon feedback) |
-| Display brightness | Tally portal **Display** section: separate **Operator** / **Talent** text and background sliders (UI 0–100% maps to ~0–60% NeoPixel output); turn **Test** on for live LED preview while adjusting, off to apply only when you **Save** |
-| Fill light defaults | Tally portal link **Fill light setup** → `/fill` (same hotspot). Or join hotspot in **fill mode** (SET 5s) — phone opens the fill portal automatically |
+| Display brightness | Tally portal **Brightness** sliders (Operator / Talent text and background) |
+| Fill light | `/fill` on the setup hotspot (or **Fill light setup** link from tally portal) |
 
-**Fill light mode** (tally / Wi‑Fi STA pause; **setup hotspot stays on** for the fill portal — same SSID/password)
-
-On-device buttons only adjust brightness, lit faces, and preset colour (UP/DOWN). **Custom colour (HSL), FX mode, FX speed, and effect selection** are on the fill portal (`/fill`) or in exported JSON (`fill.rgb`) — not on the buttons. The fill portal shows a live colour swatch and drives the LEDs while you adjust sliders.
-
-Preview the fill portal locally (stub APIs, no device): `python3 scripts/fill-portal-dev.py` → open `http://127.0.0.1:8765/fill.html`. After changing files under `firmware/data/`, run **Upload Filesystem Image** (`uploadfs`) before testing on hardware.
+**Fill light mode**
 
 | Action | How |
 |--------|-----|
