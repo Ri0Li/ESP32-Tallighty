@@ -1,0 +1,15 @@
+{
+  "name": "tallighty-web-config",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Static Tallighty captive-portal config helper (JSON only — not a flasher).",
+  "scripts": {
+    "sync-theme": "../scripts/sync-web-config-theme",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "preview": "wrangler dev --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.54.0"
+  }
+}
