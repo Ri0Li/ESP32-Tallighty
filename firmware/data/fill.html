@@ -86,11 +86,13 @@
           <p class="face-title" data-i="fillHue">Hue</p>
           <p class="face-title" data-i="fillSaturation">Saturation</p>
           <p class="face-title" data-i="fillLightness">Lightness</p>
+          <output class="hsl-level" id="fillHueValue">0°</output>
+          <output class="hsl-level" id="fillSatValue">0%</output>
+          <output class="hsl-level" id="fillLightValue">100%</output>
           <div class="face-pills">
             <div class="pill hue-track" id="fillHuePill" style="--v:0">
               <div class="fill"></div>
               <span class="cap" id="fillHueLabel" data-i="fillHue">Hue</span>
-              <output id="fillHueValue">0°</output>
               <input id="fillHue" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
             </div>
           </div>
@@ -98,7 +100,6 @@
             <div class="pill sat-track" id="fillSatPill" style="--v:0;--hue:0">
               <div class="fill"></div>
               <span class="cap" id="fillSatLabel" data-i="fillSaturation">Saturation</span>
-              <output id="fillSatValue">0%</output>
               <input id="fillSat" type="range" min="0" max="100" value="0" aria-labelledby="fillSatLabel">
             </div>
           </div>
@@ -106,7 +107,6 @@
             <div class="pill light-track" id="fillLightPill" style="--v:100">
               <div class="fill"></div>
               <span class="cap" id="fillLightLabel" data-i="fillLightness">Lightness</span>
-              <output id="fillLightValue">100%</output>
               <input id="fillLight" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
             </div>
           </div>
@@ -115,7 +115,7 @@
 
       <section class="block glass" id="fillFxSection" hidden>
         <h2 data-i="fillFx">Effect</h2>
-        <div class="field"><label for="fillFx" data-i="fillFx">Effect</label><select id="fillFx" name="fill_fx"></select></div>
+        <div class="field"><select id="fillFx" name="fill_fx" data-aria="fillFx" aria-label="Effect"></select></div>
         <p class="face-title" id="fillFxSpeedTitle" data-i="fillFxSpeed">FX speed</p>
         <div class="fill-fx-speed">
           <div class="pill" id="fillFxSpeedPill" style="--v:50">

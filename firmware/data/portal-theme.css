@@ -375,6 +375,8 @@ input::placeholder { color: var(--muted); }
 .block > .cc .tile { grid-column: span 1; }
 #fillForm {
   --fill-tile: calc((var(--w) - var(--u) * 6 - var(--pad) * 2 - var(--gap) * 3) / 4);
+  /* Same capsule width as a tally brightness pill, so height stays 3.05× and does not stretch to the card. */
+  --fill-slider: var(--fill-tile);
 }
 #fillForm .acts { grid-template-columns: 1fr; }
 #fillForm .fill-faces-grid {
@@ -420,9 +422,13 @@ input::placeholder { color: var(--muted); }
   height: auto;
 }
 #fillForm .fill-fx-speed {
-  width: calc(var(--fill-tile) / 3.05);
-  min-width: calc(var(--u) * 7.5);
-  margin-left: calc(var(--u) * .6);
+  width: var(--fill-slider);
+  margin-left: auto;
+  margin-right: auto;
+}
+#fillFxSpeedTitle {
+  text-align: center;
+  padding-left: 0;
 }
 #fillColourSection .colour-preview {
   display: flex;
@@ -436,9 +442,9 @@ input::placeholder { color: var(--muted); }
 }
 #fillColourSection .colour-swatch {
   flex: 0 0 auto;
-  width: calc(var(--u) * 14);
-  height: calc(var(--u) * 14);
-  border-radius: var(--r-tile);
+  width: calc(var(--u) * 16);
+  height: calc(var(--u) * 16);
+  border-radius: var(--r);
   border: 1px solid rgba(128,128,128,.35);
   background: #fff;
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
@@ -472,13 +478,21 @@ input::placeholder { color: var(--muted); }
   justify-items: center;
   min-width: 0;
 }
-#fillColourSection .colour-sliders .face-pills .pill {
-  width: calc(var(--fill-tile) / 3.05);
-  min-width: calc(var(--u) * 7.5);
-  max-width: 100%;
+#fillColourSection .colour-sliders > .hsl-level {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+  font-size: var(--fs);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
-#fillColourSection .colour-sliders .pill output {
-  z-index: 3;
+#fillColourSection .colour-sliders .face-pills .pill {
+  width: var(--fill-slider);
+  max-width: 100%;
 }
 .pill.hue-track { background: linear-gradient(to top, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
 .pill.sat-track { --pill-track: linear-gradient(to top, #888 0%, hsl(var(--hue, 0), 100%, 50%) 100%); background: var(--pill-track); }
