@@ -30,7 +30,7 @@ const FILL_FX_KEYS = [
 
 const I18N = {
   en: {
-    title: "Tallighty Config",
+    title: "ESP32 Tallighty Setup",
     language: "Language",
     themeToggle: "Theme",
     aboutTitle: "About",
@@ -141,7 +141,7 @@ const I18N = {
     cameraUp: "Increase camera number",
   },
   zh: {
-    title: "Tallighty 設定模擬",
+    title: "ESP32 Tallighty Setup",
     language: "語言",
     themeToggle: "主題",
     aboutTitle: "說明",
@@ -293,7 +293,6 @@ function applyI18n() {
     el.setAttribute("title", t);
   });
   document.title = tr("title");
-  $("themeToggle")?.setAttribute("aria-label", tr("themeToggle"));
   populateFillOptionLabels();
   renderSummary();
 }
