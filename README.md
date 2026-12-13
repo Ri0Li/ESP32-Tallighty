@@ -6,10 +6,12 @@ ESP32 Tallighty is a wireless tally light for live production. It connects to [T
 ## Features
 - Connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) over Socket.IO
 - Dual 8×8 LED displays (program red, preview green, camera number)
-- On-device menu with three buttons
+- On-device controls with three buttons (no menu — direct shortcuts)
 - Captive-portal setup for Wi‑Fi and server settings
+- Export / upload JSON config from the captive portal (clone settings across units)
+- Optional Cloudflare-hosted config helper (`web-config/`) — JSON only, not USB/OTA flashing
 - Wi‑Fi OTA for firmware and LittleFS (setup UI) from the captive portal
-- Swap camera / talent screen sides to match your rig (menu follows the operator side)
+- Swap camera / talent screen sides to match your rig (operator-side display)
 
 ## To Get Started
 
