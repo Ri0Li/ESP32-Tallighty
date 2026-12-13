@@ -9,6 +9,11 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <LittleFS.h>
+#include <Update.h>
+
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "1.1.0"
+#endif
 
 #define PIN_BUTTON_UP   0
 #define PIN_BUTTON_SET  1
@@ -78,18 +83,25 @@ const unsigned long WIFI_RETRY_INTERVAL_MS = 30000;
 
 enum SystemMode { MODE_OPERATIONAL, MODE_MENU, MODE_EDIT_VALUE };
 enum MenuItems {
-  MENU_CAM_NUM, MENU_TEXT_BRIGHT, MENU_BG_BRIGHT, MENU_SWAP, MENU_HOTSPOT, MENU_COUNT
+  MENU_HOTSPOT, MENU_TEXT_BRIGHT, MENU_BG_BRIGHT, MENU_COUNT
 };
 SystemMode systemMode = MODE_OPERATIONAL;
-int activeMenuItem = MENU_CAM_NUM;
+int activeMenuItem = MENU_HOTSPOT;
 unsigned long menuLastActivityMs = 0;
 const unsigned long MENU_TIMEOUT_MS = 5000;
 const unsigned long MENU_ENTER_HOLD_MS = 2000;
 const unsigned long MENU_BRIGHT_HOLD_MS = 1000;
 const unsigned long MENU_BRIGHT_REPEAT_MS = 200;
+const unsigned long BUTTON_DOUBLE_MS = 500;
+// Short debounce so a quick press-release-press still registers as two clicks.
+const unsigned long BUTTON_CLICK_DEBOUNCE_MS = 20;
+const unsigned long OP_SWAP_FEEDBACK_MS = 1500;
 const int MENU_BRIGHTNESS_MIN = 5;
 const int MENU_BRIGHTNESS_MAX = 100;
 const int MENU_BRIGHTNESS_STEP = 5;
+const int CAMERA_NUM_MIN = 1;
+const int CAMERA_NUM_NORMAL_MAX = 10;
+const int CAMERA_NUM_ADVANCED_MAX = 99;
 int targetCameraNum = 1;
 int pendingCameraNum = 1;
 int pendingTextBrightness = 5;
@@ -101,6 +113,9 @@ int textBrightnessPercent = 5;
 int backgroundBrightnessPercent = 5;
 int cameraRotation = DEFAULT_CAMERA_ROTATION;
 bool screensSwapped = false;
+bool hideCameraNumber = false;
+bool advancedCamera = false;
+unsigned long opSwapFeedbackUntilMs = 0;
 bool webSocketConfigured = false;
 bool socketBegun = false;
 bool configurationApplyPending = false;
@@ -108,6 +123,9 @@ unsigned long configurationApplyAtMs = 0;
 bool factoryResetPending = false;
 unsigned long factoryResetAtMs = 0;
 const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 1200;
+bool otaRebootPending = false;
+unsigned long otaRebootAtMs = 0;
+const unsigned long OTA_RESTART_DELAY_MS = 1200;
 bool portalRoutesRegistered = false;
 bool littleFsMounted = false;
 unsigned long startupDisplayInitializedMs = 0;
@@ -299,6 +317,14 @@ uint32_t selectedTallyColor(Adafruit_NeoMatrix& matrix) {
   return matrix.Color(0, 0, 0);
 }
 
+int cameraMax() {
+  return advancedCamera ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
+}
+
+bool shouldHideCameraDigit() {
+  return hideCameraNumber || advancedCamera;
+}
+
 void persistDisplaySettings() {
   if (!preferences.begin("tally-store", false)) return;
   preferences.putUChar("camera", targetCameraNum);
@@ -308,6 +334,8 @@ void persistDisplaySettings() {
   preferences.putUChar("bright_schema", 4);
   preferences.putUChar("rotation", cameraRotation);
   preferences.putUChar("screen_swap", screensSwapped ? 1 : 0);
+  preferences.putUChar("hide_cam", hideCameraNumber ? 1 : 0);
+  preferences.putUChar("adv_cam", advancedCamera ? 1 : 0);
   preferences.end();
 }
 
@@ -412,6 +440,13 @@ void renderSystem() {
     Adafruit_NeoMatrix* front = matForOffset(0);
     front->fillRect(localX(0), 0, 8, 8, 0);
     drawFrontMenuSelection(0);
+  } else if (opSwapFeedbackUntilMs != 0 && millis() < opSwapFeedbackUntilMs) {
+    Adafruit_NeoMatrix* front = matForOffset(0);
+    front->fillRect(localX(0), 0, 8, 8, 0);
+    const uint32_t iconColor = screensSwapped
+                                 ? textColor(*front, 0, 255, 0)
+                                 : textColor(*front, 96, 208, 255);
+    drawSwapIconAt(0, iconColor);
   }
 }
 
@@ -422,15 +457,27 @@ void renderTallyPanels(bool frontAsMenu) {
   Adafruit_NeoMatrix* backDisplay = matForOffset(backX);
   const int backLocalX = localX(backX);
   backDisplay->fillRect(backLocalX, 0, 8, 8, selectedTallyColor(*backDisplay));
-  drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
+  if (!shouldHideCameraDigit()) {
+    drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
+  }
   if (frontAsMenu) {
     drawFrontMenuSelection(frontX);
     return;
   }
   Adafruit_NeoMatrix* frontDisplay = matForOffset(frontX);
   const int frontLocalX = localX(frontX);
+  if (opSwapFeedbackUntilMs != 0 && millis() < opSwapFeedbackUntilMs) {
+    frontDisplay->fillRect(frontLocalX, 0, 8, 8, 0);
+    const uint32_t iconColor = screensSwapped
+                                 ? textColor(*frontDisplay, 0, 255, 0)
+                                 : textColor(*frontDisplay, 96, 208, 255);
+    drawSwapIconAt(frontX, iconColor);
+    return;
+  }
   frontDisplay->fillRect(frontLocalX, 0, 8, 8, selectedTallyColor(*frontDisplay));
-  drawCameraDigit(frontX, targetCameraNum, textColor(*frontDisplay, 255, 255, 255));
+  if (!shouldHideCameraDigit()) {
+    drawCameraDigit(frontX, targetCameraNum, textColor(*frontDisplay, 255, 255, 255));
+  }
 }
 
 void drawCameraDigit(int offsetX, int camNum, uint32_t color) {
@@ -519,14 +566,6 @@ void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue) {
 void drawFrontMenuSelection(int offsetX) {
   Adafruit_NeoMatrix* m = matForOffset(offsetX);
   switch (activeMenuItem) {
-    case MENU_CAM_NUM: {
-      if (systemMode != MODE_EDIT_VALUE || millis() % 400 < 200) {
-        const int displayNum =
-          (systemMode == MODE_EDIT_VALUE) ? pendingCameraNum : targetCameraNum;
-        drawCameraDigit(offsetX, displayNum, textColor(*m, 96, 208, 255));
-      }
-      break;
-    }
     case MENU_TEXT_BRIGHT: {
       if (systemMode == MODE_EDIT_VALUE || menuBrightnessPreview) {
         drawMenuBrightnessEditPreview(offsetX, textBrightnessPercent, false);
@@ -541,13 +580,6 @@ void drawFrontMenuSelection(int offsetX) {
       } else {
         drawMenuIconAt(offsetX, BG_BRIGHT_ICON, textColor(*m, 255, 255, 255));
       }
-      break;
-    }
-    case MENU_SWAP: {
-      const uint32_t iconColor = screensSwapped
-                                   ? textColor(*m, 0, 255, 0)
-                                   : textColor(*m, 96, 208, 255);
-      drawSwapIconAt(offsetX, iconColor);
       break;
     }
     case MENU_HOTSPOT: {
@@ -900,7 +932,7 @@ void clearSelectedDeviceStateCache() {
 }
 
 void applyLocalCameraSelection(int camera, const char* origin) {
-  camera = constrain(camera, 1, 9);
+  camera = constrain(camera, CAMERA_NUM_MIN, cameraMax());
   const int previousCamera = targetCameraNum;
   const String previousDeviceId = deviceId;
   targetCameraNum = pendingCameraNum = camera;
@@ -979,7 +1011,7 @@ void applyServerCameraAssignment(const String& newDeviceId, const char* source) 
   const bool authoritativeReassign = strcmp(source, "reassign") == 0;
   const String previousDeviceId = deviceId;
   const int cameraNumber = cameraNumberForDeviceId(newDeviceId);
-  if (cameraNumber < 1 || cameraNumber > 9) {
+  if (cameraNumber < CAMERA_NUM_MIN || cameraNumber > CAMERA_NUM_ADVANCED_MAX) {
     pendingServerDeviceId = newDeviceId;
     pendingServerDeviceIsReassign = authoritativeReassign;
     deviceId = newDeviceId;
@@ -999,10 +1031,14 @@ void applyServerCameraAssignment(const String& newDeviceId, const char* source) 
   persistDisplaySettings();
   if (authoritativeReassign) {
     const int previousCamera = targetCameraNum;
-    targetCameraNum = pendingCameraNum = cameraNumber;
+    if (cameraNumber > CAMERA_NUM_NORMAL_MAX) {
+      advancedCamera = true;
+      hideCameraNumber = true;
+    }
+    targetCameraNum = pendingCameraNum = constrain(cameraNumber, CAMERA_NUM_MIN, cameraMax());
     clearSelectedDeviceStateCache();
     Serial.printf("[cam] switch %d→%d deviceId=%s (reassign)\n", previousCamera,
-                  cameraNumber, deviceId.c_str());
+                  targetCameraNum, deviceId.c_str());
     persistDisplaySettings();
     if (previousDeviceId.length() > 0 && previousDeviceId != newDeviceId) {
       reassignListenerClient(previousDeviceId, newDeviceId);
@@ -1253,7 +1289,11 @@ void initNetworkSubsystem() {
       ta_server_ip = storedServer;
     }
   }
-  targetCameraNum = constrain(preferences.getUChar("camera", targetCameraNum), 1, 9);
+  advancedCamera = preferences.getUChar("adv_cam", 0) != 0;
+  hideCameraNumber = preferences.getUChar("hide_cam", 0) != 0;
+  if (advancedCamera) hideCameraNumber = true;
+  targetCameraNum = constrain(preferences.getUChar("camera", targetCameraNum),
+                              CAMERA_NUM_MIN, cameraMax());
   pendingCameraNum = targetCameraNum;
   deviceId = preferences.isKey("camera_device_id")
                ? preferences.getString("camera_device_id", "")
@@ -1275,6 +1315,8 @@ void initNetworkSubsystem() {
   preferences.putUChar("text_pct", textBrightnessPercent);
   preferences.putUChar("bg_pct", backgroundBrightnessPercent);
   preferences.putUChar("bright_schema", 4);
+  preferences.putUChar("hide_cam", hideCameraNumber ? 1 : 0);
+  preferences.putUChar("adv_cam", advancedCamera ? 1 : 0);
   if (preferences.isKey("bright_pct")) preferences.remove("bright_pct");
   if (preferences.isKey("brightness")) preferences.remove("brightness");
   const uint8_t storedRotation = constrain(preferences.getUChar("rotation", DEFAULT_CAMERA_ROTATION), 0, 3);
@@ -1400,8 +1442,20 @@ bool boundedIntegerArg(const char* name, int minimum, int maximum, int& result) 
 }
 
 bool loadDisplayArguments(int& camera, int& textBrightness, int& backgroundBrightness,
-                          int& newCameraRotation, bool& newScreensSwapped) {
-  if (!boundedIntegerArg("camera", 1, 9, camera) ||
+                          int& newCameraRotation, bool& newScreensSwapped,
+                          bool& newHideCameraNumber, bool& newAdvancedCamera) {
+  int advArg = advancedCamera ? 1 : 0;
+  int hideArg = hideCameraNumber ? 1 : 0;
+  if (server.hasArg("advanced_camera")) {
+    if (!boundedIntegerArg("advanced_camera", 0, 1, advArg)) return false;
+  }
+  if (server.hasArg("hide_camera_number")) {
+    if (!boundedIntegerArg("hide_camera_number", 0, 1, hideArg)) return false;
+  }
+  newAdvancedCamera = advArg != 0;
+  newHideCameraNumber = newAdvancedCamera || hideArg != 0;
+  const int camMax = newAdvancedCamera ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
+  if (!boundedIntegerArg("camera", CAMERA_NUM_MIN, camMax, camera) ||
       !boundedIntegerArg("text_brightness", 1, 100, textBrightness) ||
       !boundedIntegerArg("background_brightness", 1, 100, backgroundBrightness) ||
       !boundedIntegerArg("rotation", 0, 3, newCameraRotation)) return false;
@@ -1416,26 +1470,35 @@ bool loadDisplayArguments(int& camera, int& textBrightness, int& backgroundBrigh
 }
 
 void applyDisplayArguments(int textBrightness, int backgroundBrightness, int newCameraRotation,
-                           bool newScreensSwapped) {
+                           bool newScreensSwapped, bool newHideCameraNumber,
+                           bool newAdvancedCamera) {
   textBrightnessPercent = textBrightness;
   backgroundBrightnessPercent = backgroundBrightness;
   cameraRotation = newCameraRotation;
+  const bool swapChanged = screensSwapped != newScreensSwapped;
   screensSwapped = newScreensSwapped;
+  advancedCamera = newAdvancedCamera;
+  hideCameraNumber = newAdvancedCamera ? true : newHideCameraNumber;
   applyDisplaySettings();
+  if (swapChanged) {
+    // Same on-device cue as short SET: cyan = normal, green = swapped.
+    opSwapFeedbackUntilMs = millis() + OP_SWAP_FEEDBACK_MS;
+  }
   refreshSelectedCameraTally("portal");
 }
 
 void previewDisplaySettings() {
   int camera, textBrightness, backgroundBrightness, newCameraRotation;
-  bool newScreensSwapped;
+  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
   if (!loadDisplayArguments(camera, textBrightness, backgroundBrightness, newCameraRotation,
-                            newScreensSwapped)) {
+                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
-  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped);
+  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped,
+                        newHideCameraNumber, newAdvancedCamera);
   const int previousCamera = targetCameraNum;
-  const int nextCamera = constrain(camera, 1, 9);
+  const int nextCamera = constrain(camera, CAMERA_NUM_MIN, cameraMax());
   targetCameraNum = pendingCameraNum = nextCamera;
   pendingServerDeviceId = "";
   pendingServerDeviceIsReassign = false;
@@ -1458,22 +1521,28 @@ void previewDisplaySettings() {
 
 void saveDisplaySettings() {
   int camera, textBrightness, backgroundBrightness, newCameraRotation;
-  bool newScreensSwapped;
+  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
   if (!loadDisplayArguments(camera, textBrightness, backgroundBrightness, newCameraRotation,
-                            newScreensSwapped)) {
+                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
-  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped);
+  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped,
+                        newHideCameraNumber, newAdvancedCamera);
   applyLocalCameraSelection(camera, "portal");
+  persistDisplaySettings();
   server.send(200, "text/plain", "Display settings saved.");
 }
 
 void resetRotationSettings() {
+  const bool swapChanged = screensSwapped;
   cameraRotation = DEFAULT_CAMERA_ROTATION;
   screensSwapped = false;
   applyDisplaySettings();
   persistDisplaySettings();
+  if (swapChanged) {
+    opSwapFeedbackUntilMs = millis() + OP_SWAP_FEEDBACK_MS;
+  }
   refreshSelectedCameraTally("portal");
   server.send(200, "text/plain", "Rotation reset.");
 }
@@ -1587,6 +1656,106 @@ void handleDisplayState() {
   result["backgroundBrightness"] = backgroundBrightnessPercent;
   result["rotation"] = cameraRotation;
   result["screenSwap"] = screensSwapped;
+  result["hideCameraNumber"] = shouldHideCameraDigit();
+  result["advancedCamera"] = advancedCamera;
+  result["cameraMax"] = cameraMax();
+  result["version"] = FIRMWARE_VERSION;
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+void handleOtaStatus() {
+  JsonDocument result;
+  result["version"] = FIRMWARE_VERSION;
+  result["hostname"] = device_hostname;
+  result["ip"] = WiFi.localIP().toString();
+  result["apIp"] = captivePortalActive ? WiFi.softAPIP().toString() : "";
+  result["freeSketchSpace"] = ESP.getFreeSketchSpace();
+  result["sketchSize"] = ESP.getSketchSize();
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+static void handleOtaUpload(int command) {
+  HTTPUpload &upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    Serial.printf("[ota] start cmd=%d name=%s\n", command, upload.filename.c_str());
+    if (otaRebootPending) {
+      return;
+    }
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, command)) {
+      Serial.printf("[ota] begin failed: %s\n", Update.errorString());
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (Update.isRunning() &&
+        Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      Serial.printf("[ota] write failed: %s\n", Update.errorString());
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (Update.isRunning() && !Update.end(true)) {
+      Serial.printf("[ota] end failed: %s\n", Update.errorString());
+    } else if (!Update.hasError()) {
+      Serial.printf("[ota] success bytes=%u\n", upload.totalSize);
+    }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    Serial.println("[ota] aborted");
+  }
+}
+
+void handleOtaFirmwareUpload() {
+  handleOtaUpload(U_FLASH);
+}
+
+void handleOtaFilesystemUpload() {
+  handleOtaUpload(U_SPIFFS);
+}
+
+static void handleOtaFinish(const char *label) {
+  if (Update.hasError()) {
+    server.send(500, "text/plain", Update.errorString());
+    return;
+  }
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/plain", String(label) + " OK. Rebooting...");
+  otaRebootPending = true;
+  otaRebootAtMs = millis() + OTA_RESTART_DELAY_MS;
+}
+
+void handleOtaFirmwareFinish() {
+  handleOtaFinish("Firmware");
+}
+
+void handleOtaFilesystemFinish() {
+  handleOtaFinish("Filesystem");
+}
+
+void applyOtaReboot() {
+  if (!otaRebootPending || millis() < otaRebootAtMs) return;
+  otaRebootPending = false;
+  Serial.println("[ota] restarting");
+  Serial.flush();
+  delay(100);
+  ESP.restart();
+}
+
+void handleDevicesList() {
+  if (socketBegun && socketConnected) {
+    socket.sendEVENT("[\"devices\"]");
+  }
+  JsonDocument src;
+  JsonDocument result;
+  JsonArray out = result.to<JsonArray>();
+  if (!deserializeJson(src, devicesPayload)) {
+    for (JsonVariantConst device : src.as<JsonArrayConst>()) {
+      JsonObject row = out.add<JsonObject>();
+      row["id"] = jsonIdentifier(device["id"]);
+      row["name"] = device["name"] | "";
+      row["number"] = cameraNumberFromName(String(device["name"] | ""));
+    }
+  }
   String payload;
   serializeJson(result, payload);
   server.send(200, "application/json", payload);
@@ -1650,6 +1819,7 @@ void startConfigWebServer() {
     server.on("/success.txt", HTTP_ANY, handlePortalPage);
     server.on("/scan", HTTP_GET, handleWiFiScan);
     server.on("/display-state", HTTP_GET, handleDisplayState);
+    server.on("/devices", HTTP_GET, handleDevicesList);
     server.on("/preview-display", HTTP_POST, previewDisplaySettings);
     server.on("/save-display", HTTP_POST, saveDisplaySettings);
     server.on("/reset-rotation", HTTP_POST, resetRotationSettings);
@@ -1657,6 +1827,9 @@ void startConfigWebServer() {
     server.on("/save-server", HTTP_POST, saveServerSettings);
     server.on("/finish-configuration", HTTP_POST, finishConfiguration);
     server.on("/reset-all-settings", HTTP_POST, resetAllSettings);
+    server.on("/ota/status", HTTP_GET, handleOtaStatus);
+    server.on("/ota/firmware", HTTP_POST, handleOtaFirmwareFinish, handleOtaFirmwareUpload);
+    server.on("/ota/filesystem", HTTP_POST, handleOtaFilesystemFinish, handleOtaFilesystemUpload);
     server.onNotFound([]() {
       if (captivePortalActive) {
         // Any other probe host/path (DNS-hijacked) gets the portal page.
@@ -1736,6 +1909,10 @@ void handleButtons() {
   static bool upActionHandled = false;
   static bool setActionHandled = false;
   static bool downActionHandled = false;
+  static uint8_t upClickCount = 0;
+  static uint8_t downClickCount = 0;
+  static unsigned long upPendingUntilMs = 0;
+  static unsigned long downPendingUntilMs = 0;
   bool readingUp = digitalRead(PIN_BUTTON_UP);
   bool readingSet = digitalRead(PIN_BUTTON_SET);
   bool readingDown = digitalRead(PIN_BUTTON_DOWN);
@@ -1757,8 +1934,6 @@ void handleButtons() {
         pendingTextBrightness = textBrightnessPercent;
         pendingBgBrightness = backgroundBrightnessPercent;
         menuBrightnessPreview = false;
-      } else if (activeMenuItem == MENU_CAM_NUM) {
-        pendingCameraNum = targetCameraNum;
       }
       systemMode = MODE_MENU;
       menuLastActivityMs = currentTime;
@@ -1770,6 +1945,10 @@ void handleButtons() {
       systemMode = MODE_OPERATIONAL;
     }
   }
+  if (systemMode != MODE_OPERATIONAL) {
+    upClickCount = 0;
+    downClickCount = 0;
+  }
   if (readingUp == HIGH) upActionHandled = false;
   if (readingDown == HIGH) downActionHandled = false;
   if (readingSet != lastSetState) {
@@ -1778,12 +1957,12 @@ void handleButtons() {
   if ((currentTime - lastDebounceTimeSet) > DEBOUNCE_DELAY) {
     static unsigned long setPressStartMs = 0;
     if (readingSet == HIGH) {
-      if (systemMode == MODE_EDIT_VALUE && activeMenuItem == MENU_CAM_NUM &&
-          setPressStartMs != 0 && !setActionHandled &&
+      if (systemMode == MODE_OPERATIONAL && setPressStartMs != 0 && !setActionHandled &&
           (currentTime - setPressStartMs) < MENU_ENTER_HOLD_MS) {
-        saveSettings();
-        systemMode = MODE_MENU;
-        menuLastActivityMs = currentTime;
+        screensSwapped = !screensSwapped;
+        persistDisplaySettings();
+        applyDisplaySettings();
+        opSwapFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
         setActionHandled = true;
       }
       setActionHandled = false;
@@ -1792,10 +1971,9 @@ void handleButtons() {
       if (setPressStartMs == 0) setPressStartMs = currentTime;
       if (!setActionHandled) {
         if (systemMode == MODE_OPERATIONAL) {
-          // Hold SET 2s to open menu; short press does nothing here.
           if (currentTime - setPressStartMs >= MENU_ENTER_HOLD_MS) {
             systemMode = MODE_MENU;
-            activeMenuItem = MENU_CAM_NUM;
+            activeMenuItem = MENU_HOTSPOT;
             pendingCameraNum = targetCameraNum;
             pendingTextBrightness = textBrightnessPercent;
             pendingBgBrightness = backgroundBrightnessPercent;
@@ -1804,12 +1982,7 @@ void handleButtons() {
             setActionHandled = true;
           }
         } else if (systemMode == MODE_MENU) {
-          if (activeMenuItem == MENU_CAM_NUM) {
-            pendingCameraNum = targetCameraNum;
-            systemMode = MODE_EDIT_VALUE;
-            menuLastActivityMs = currentTime;
-            setActionHandled = true;
-          } else if (activeMenuItem == MENU_TEXT_BRIGHT) {
+          if (activeMenuItem == MENU_TEXT_BRIGHT) {
             menuRevertTextBrightness = textBrightnessPercent;
             menuRevertBgBrightness = backgroundBrightnessPercent;
             pendingTextBrightness = textBrightnessPercent;
@@ -1825,12 +1998,6 @@ void handleButtons() {
             systemMode = MODE_EDIT_VALUE;
             menuLastActivityMs = currentTime;
             setActionHandled = true;
-          } else if (activeMenuItem == MENU_SWAP) {
-            screensSwapped = !screensSwapped;
-            persistDisplaySettings();
-            applyDisplaySettings();
-            menuLastActivityMs = currentTime;
-            setActionHandled = true;
           } else if (activeMenuItem == MENU_HOTSPOT) {
             if (captivePortalActive) {
               stopHotspot();
@@ -1840,25 +2007,71 @@ void handleButtons() {
             menuLastActivityMs = currentTime;
             setActionHandled = true;
           }
-        } else {
-          if (activeMenuItem == MENU_CAM_NUM) {
-            if (currentTime - setPressStartMs >= MENU_ENTER_HOLD_MS) {
-              pendingCameraNum = targetCameraNum;
-              systemMode = MODE_MENU;
-              menuLastActivityMs = currentTime;
-              setActionHandled = true;
-            }
-          } else if (isBrightnessMenuItem()) {
-            saveSettings();
-            systemMode = MODE_MENU;
-            menuLastActivityMs = currentTime;
-            setActionHandled = true;
-          }
+        } else if (isBrightnessMenuItem()) {
+          saveSettings();
+          systemMode = MODE_MENU;
+          menuLastActivityMs = currentTime;
+          setActionHandled = true;
         }
       }
     }
   }
-  if (systemMode == MODE_MENU || systemMode == MODE_EDIT_VALUE) {
+  if (systemMode == MODE_OPERATIONAL) {
+    static bool upStable = HIGH;
+    static bool downStable = HIGH;
+
+    if (readingUp != lastUpState) {
+      lastDebounceTimeUp = currentTime;
+    }
+    if ((currentTime - lastDebounceTimeUp) > BUTTON_CLICK_DEBOUNCE_MS &&
+        readingUp != upStable) {
+      const bool wasUp = upStable;
+      upStable = readingUp;
+      // Falling edge = one click (edge-based so fast doubles aren't merged).
+      if (wasUp == HIGH && upStable == LOW) {
+        if (upClickCount == 0) {
+          upClickCount = 1;
+          upPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+        } else {
+          upClickCount = 0;
+          cameraRotation = (cameraRotation + 1) % 4;
+          applyDisplaySettings();
+          persistDisplaySettings();
+        }
+      }
+    }
+
+    if (readingDown != lastDownState) {
+      lastDebounceTimeDown = currentTime;
+    }
+    if ((currentTime - lastDebounceTimeDown) > BUTTON_CLICK_DEBOUNCE_MS &&
+        readingDown != downStable) {
+      const bool wasDown = downStable;
+      downStable = readingDown;
+      if (wasDown == HIGH && downStable == LOW) {
+        if (downClickCount == 0) {
+          downClickCount = 1;
+          downPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+        } else {
+          downClickCount = 0;
+          cameraRotation = (cameraRotation + 3) % 4;
+          applyDisplaySettings();
+          persistDisplaySettings();
+        }
+      }
+    }
+
+    // Resolve single-click only after edge handling so a 2nd tap in the same
+    // loop as the window expiry still becomes a double.
+    if (upClickCount == 1 && currentTime >= upPendingUntilMs) {
+      applyLocalCameraSelection(targetCameraNum - 1, "op up");
+      upClickCount = 0;
+    }
+    if (downClickCount == 1 && currentTime >= downPendingUntilMs) {
+      applyLocalCameraSelection(targetCameraNum + 1, "op down");
+      downClickCount = 0;
+    }
+  } else if (systemMode == MODE_MENU || systemMode == MODE_EDIT_VALUE) {
     static unsigned long upPressStartMs = 0;
     static unsigned long downPressStartMs = 0;
     static bool upHoldAdjusting = false;
@@ -1889,10 +2102,6 @@ void handleButtons() {
             menuLastActivityMs = currentTime;
           }
         }
-      } else if (systemMode == MODE_EDIT_VALUE && !upActionHandled) {
-        changeMenuValue(-1);
-        menuLastActivityMs = currentTime;
-        upActionHandled = true;
       } else if (systemMode == MODE_MENU && !upActionHandled) {
         activeMenuItem = (activeMenuItem - 1 + MENU_COUNT) % MENU_COUNT;
         menuLastActivityMs = currentTime;
@@ -1922,10 +2131,6 @@ void handleButtons() {
             menuLastActivityMs = currentTime;
           }
         }
-      } else if (systemMode == MODE_EDIT_VALUE && !downActionHandled) {
-        changeMenuValue(1);
-        menuLastActivityMs = currentTime;
-        downActionHandled = true;
       } else if (systemMode == MODE_MENU && !downActionHandled) {
         activeMenuItem = (activeMenuItem + 1) % MENU_COUNT;
         menuLastActivityMs = currentTime;
@@ -1938,17 +2143,8 @@ void handleButtons() {
   lastDownState = readingDown;
 }
 
-void changeMenuValue(int dir) {
-  if (activeMenuItem == MENU_CAM_NUM) {
-    pendingCameraNum = constrain(pendingCameraNum + dir, 1, 9);
-  }
-}
-
 void saveSettings() {
   switch (activeMenuItem) {
-    case MENU_CAM_NUM:
-      applyLocalCameraSelection(pendingCameraNum, "physical menu");
-      break;
     case MENU_TEXT_BRIGHT:
     case MENU_BG_BRIGHT:
       persistDisplaySettings();
@@ -1980,6 +2176,7 @@ void loop() {
   maintainCaptivePortal();
   applySavedNetworkConfiguration();
   applyFactoryReset();
+  applyOtaReboot();
   maintainNetworkConnections();
   clearDisplays();
   renderSystem();

@@ -8,6 +8,8 @@ ESP32 Tallighty is a wireless tally light for live production. It connects to [T
 - Dual 8×8 LED displays (program red, preview green, camera number)
 - On-device menu with three buttons
 - Captive-portal setup for Wi‑Fi and server settings
+- Wi‑Fi OTA for firmware and LittleFS (setup UI) from the captive portal
+- Browser USB flasher ([ESP Web Tools](https://esphome.github.io/esp-web-tools/)) in [`web-flasher`](web-flasher)
 - Swap camera / talent screen sides to match your rig (menu follows the operator side)
 
 ## To Get Started
@@ -40,16 +42,101 @@ To build this project, you will need the following components:
 | Talent matrix data | 20 |
 
 ### Software
-1. Install [PlatformIO](https://platformio.org/).
-2. Open the [`firmware`](firmware) directory and build for your board:
-   - **ESP32-C3 SuperMini:** `pio run -c platformio.c3-mini.ini -e c3-mini -t upload`
-   - **Seeed XIAO ESP32-C3:** `pio run -e esp32-c3-devkitm-1 -t upload`
-3. Upload the LittleFS setup page (required once, or after changing [`firmware/data/index.html`](firmware/data/index.html)):
-   - SuperMini: `pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs`
-   - XIAO: `pio run -e esp32-c3-devkitm-1 -t uploadfs`
-4. Power the device. On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot (password `13051368`) and open `http://192.168.4.1`.
-5. In the setup portal, connect to your Wi‑Fi network and enter your Tally Arbiter server IP address.
-6. In Tally Arbiter, assign the listener to a camera device. The unit displays that camera number and reacts to program/preview buses.
+
+Install [PlatformIO](https://platformio.org/), then work from the [`firmware`](firmware) directory.
+
+Flash uses a **dual OTA** partition table ([`firmware/partitions_ota.csv`](firmware/partitions_ota.csv)): two 1.5 MB app slots + ~896 KB LittleFS. Units previously flashed with `huge_app` need **one full USB flash** (app + filesystem) before Wi‑Fi OTA works.
+
+#### Build `.bin` files
+
+**ESP32-C3 SuperMini**
+
+```bash
+cd firmware
+pio run -c platformio.c3-mini.ini -e c3-mini
+# → .pio/build/c3-mini/firmware.bin
+pio run -c platformio.c3-mini.ini -e c3-mini -t buildfs
+# → .pio/build/c3-mini/littlefs.bin
+```
+
+**Seeed XIAO ESP32-C3**
+
+```bash
+cd firmware
+pio run -e esp32-c3-devkitm-1
+# → .pio/build/esp32-c3-devkitm-1/firmware.bin
+pio run -e esp32-c3-devkitm-1 -t buildfs
+# → .pio/build/esp32-c3-devkitm-1/littlefs.bin
+```
+
+| File | Use |
+|------|-----|
+| `firmware.bin` | App image — portal **Update firmware**, or CLI `upload` |
+| `littlefs.bin` | Setup UI filesystem — portal **Update UI**, or CLI `uploadfs` |
+| `bootloader.bin`, `partitions.bin` | Produced by `pio run`; used by the web flasher |
+| `boot_app0.bin` | From the Arduino-ESP32 package; copied by `prepare_web_flasher.py` |
+
+#### Flash over USB (CLI)
+
+**ESP32-C3 SuperMini**
+
+```bash
+cd firmware
+pio run -c platformio.c3-mini.ini -e c3-mini -t upload
+pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
+```
+
+**Seeed XIAO ESP32-C3**
+
+```bash
+cd firmware
+pio run -e esp32-c3-devkitm-1 -t upload
+pio run -e esp32-c3-devkitm-1 -t uploadfs
+```
+
+`uploadfs` is required once, or again after changing [`firmware/data/index.html`](firmware/data/index.html).
+
+#### Flash over USB (browser)
+
+1. Build both bins (above).
+2. Copy artifacts into the flasher:
+
+```bash
+cd firmware
+python3 scripts/prepare_web_flasher.py
+```
+
+3. Serve or deploy [`web-flasher`](web-flasher) (HTTPS or localhost), open the page in **Chrome / Edge**, connect USB, click **Install**.
+
+Local test:
+
+```bash
+cd web-flasher
+npm install
+npx wrangler dev
+```
+
+Deploy to Cloudflare Workers (static assets):
+
+```bash
+cd web-flasher
+npm install
+npx wrangler login    # once
+npx wrangler deploy
+```
+
+Result: `https://tallighty-flasher.<your-subdomain>.workers.dev` (custom domain optional in the Cloudflare dashboard).
+
+#### Wi‑Fi OTA (captive / setup portal)
+
+With the device on Wi‑Fi (or the setup hotspot), open the portal (`http://192.168.4.1` or the device LAN IP). In **Firmware**:
+
+- Upload `firmware.bin` → **Update firmware**
+- Upload `littlefs.bin` → **Update UI**
+
+The unit reboots after a successful update. OTA endpoints are open on the LAN (same trust model as the rest of the portal).
+
+On first boot (or when Wi‑Fi / server settings are missing), join the `Tallighty-Setup-XXXXXX` hotspot (password `13051368`) and open `http://192.168.4.1`. Connect to your Wi‑Fi and enter your Tally Arbiter server IP. In Tally Arbiter, assign the listener to a camera device — the unit shows that camera number and reacts to program/preview buses.
 
 #### On-device controls
 | Action | How |

@@ -2,887 +2,627 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Tallighty Setup</title>
   <style>
-    :root {
-      /* GitHub Primer dark (readme / canvas) */
-      --bg: #0d1117;
-      --panel: #161b22;
-      --panel-strong: #21262d;
-      --stroke: #30363d;
-      --stroke-soft: #21262d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --icon: #30363d;
-      --accent: #2f81f7;
-      --success: #3fb950;
-      --danger: #f85149;
-      --btn-fg: #ffffff;
-      --radius: 6px;
-      --radius-sm: 6px;
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
-      --control-h: 2.85rem;
-      --control-bg: #0d1117;
-      --control-bg-hover: #161b22;
-      --control-bg-focus: #0d1117;
-      --control-stroke: #30363d;
-      --focus: var(--accent);
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      min-height: 100dvh;
-      font: 15px/1.35 var(--font);
-      color: var(--text);
-      background: var(--bg);
-      -webkit-font-smoothing: antialiased;
-    }
-
-    .shell {
-      max-width: 28rem;
-      margin: 0 auto;
-      padding: 1rem 1rem 2.5rem;
-    }
-
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: .75rem;
-      margin-bottom: .85rem;
-      padding: .35rem .15rem .7rem;
-      border-bottom: 1px solid var(--stroke-soft);
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .brand-logo {
-      display: block;
-      height: 2.35rem;
-      width: auto;
-      max-width: min(12.5rem, 58vw);
-      object-fit: contain;
-      object-position: left center;
-      flex-shrink: 1;
-    }
-
-    .lang {
-      display: flex;
-      align-items: center;
-      gap: .4rem;
-      padding: .35rem .55rem .35rem .45rem;
-      border-radius: var(--radius-sm);
-      background: var(--panel);
-      border: 1px solid var(--stroke);
-      flex-shrink: 0;
-    }
-
-    .lang .ico-tile {
-      width: 1.55rem;
-      height: 1.55rem;
-      border-radius: .4rem;
-    }
-
-    .lang span[data-i] {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
-    }
-
-    .lang select {
-      appearance: none;
-      -webkit-appearance: none;
-      border: 0;
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      font-size: .82rem;
-      font-weight: 600;
-      padding-right: .9rem;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23ffffff99' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right center;
-      cursor: pointer;
-    }
-
-    .lang select:focus { outline: 1px solid var(--focus); outline-offset: 2px; }
-    .lang select option { color: #111; }
-
-    /*
-      Layout: CSS Grid + subgrid (Josh W Comeau pattern).
-      Parent owns shared label | control columns; modules/fields
-      inherit via grid-template-columns: subgrid so siblings align.
-      Base styles below work without subgrid; @supports enhances.
-    */
-    .grid {
-      display: grid;
-      gap: .75rem;
-    }
-
-    .module {
-      background: var(--panel);
-      border: 1px solid var(--stroke);
-      border-radius: var(--radius);
-      overflow: hidden;
-    }
-
-    .module-head {
-      display: flex;
-      align-items: center;
-      gap: .65rem;
-      padding: .85rem 1rem .55rem;
-    }
-
-    .module-head h2 {
-      margin: 0;
-      font-size: .95rem;
-      font-weight: 650;
-      letter-spacing: -.01em;
-    }
-
-    .ico-tile {
-      width: 1.85rem;
-      height: 1.85rem;
-      border-radius: .45rem;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-      background: var(--icon);
-      color: #fff;
-    }
-
-    /* FA / MDI glyphs: official path data inlined (offline SoftAP-safe) */
-    .icon {
-      width: 1.05rem;
-      height: 1.05rem;
-      display: block;
-      fill: currentColor;
-      flex-shrink: 0;
-    }
-
-    .mini .icon {
-      width: 100%;
-      height: 100%;
-    }
-
-    .ico-wifi,
-    .ico-server,
-    .ico-display,
-    .ico-actions,
-    .ico-reset,
-    .ico-scan,
-    .ico-save,
-    .ico-hotspot,
-    .ico-bright,
-    .ico-camera,
-    .ico-rotate {
-      background: var(--icon);
-    }
-
-    .module-body {
-      padding: 0 1rem 1rem;
-      display: grid;
-      gap: .7rem;
-    }
-
-    /* Fallback field stack (label above control) */
-    .field {
-      display: grid;
-      gap: .35rem;
-      min-width: 0;
-    }
-
-    .field > label,
-    .row-label {
-      display: flex;
-      align-items: center;
-      gap: .4rem;
-      font-size: .72rem;
-      font-weight: 600;
-      letter-spacing: .02em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
-
-    /*
-      Subgrid enhancement: one shared label | control template
-      across Wi-Fi / Server / Display (and Actions) cards.
-      Nested modules/fields span both tracks and re-declare
-      grid-template-columns: subgrid (Comeau “extend the grid”).
-    */
-    @supports (grid-template-columns: subgrid) {
-      .grid {
-        grid-template-columns: max-content minmax(0, 1fr);
-        column-gap: .85rem;
-        row-gap: .75rem;
-        align-items: start;
-      }
-
-      .module {
-        grid-column: span 2;
-        display: grid;
-        grid-template-columns: subgrid;
-      }
-
-      .module-head {
-        grid-column: 1 / -1;
-      }
-
-      .module-body {
-        grid-column: 1 / -1;
-        display: grid;
-        grid-template-columns: subgrid;
-        column-gap: .85rem;
-        row-gap: .7rem;
-      }
-
-      /* Reserve both parent columns so label + control aren’t smashed into one cell */
-      .field {
-        grid-column: span 2;
-        display: grid;
-        grid-template-columns: subgrid;
-        align-items: center;
-        column-gap: .85rem;
-        row-gap: 0;
-        gap: 0 .85rem;
-      }
-
-      .field > :not(label):not(.row-label) {
-        min-width: 0;
-      }
-
-      /* Buttons, sliders, hints, separators: full bleed across both tracks */
-      .module-body > :not(.field) {
-        grid-column: 1 / -1;
-      }
-    }
-
-    .field > label .mini,
-    .row-label .mini {
-      width: 1rem;
-      height: 1rem;
-      opacity: .85;
-    }
-
-    .field > label .mini svg,
-    .row-label .mini svg {
-      width: 100%;
-      height: 100%;
-      fill: currentColor;
-    }
-
-    .module select,
-    .module input:not([type]),
-    .module input[type="text"],
-    .module input[type="password"],
-    .module input[type="number"] {
-      width: 100%;
-      min-height: var(--control-h);
-      border: 1px solid var(--control-stroke);
-      background-color: var(--control-bg);
-      color: var(--text);
-      border-radius: var(--radius-sm);
-      padding: .7rem .95rem;
-      font: inherit;
-      font-size: 1rem;
-      letter-spacing: -.01em;
-      outline: none;
-      transition: border-color .12s, background-color .12s;
-      -webkit-appearance: none;
-      appearance: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .module select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' fill='none'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23ffffffaa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right .95rem center;
-      background-size: .75rem .45rem;
-      padding-right: 2.25rem;
-      cursor: pointer;
-    }
-
-    .module input::placeholder {
-      color: #6e7681;
-      opacity: 1;
-    }
-
-    .module input:hover,
-    .module select:hover {
-      border-color: #8b949e;
-      background-color: var(--control-bg-hover);
-    }
-
-    .module input:focus,
-    .module select:focus {
-      border-color: var(--focus);
-      background-color: var(--control-bg-focus);
-    }
-
-    .module input:-webkit-autofill,
-    .module input:-webkit-autofill:hover,
-    .module input:-webkit-autofill:focus {
-      -webkit-text-fill-color: var(--text);
-      caret-color: var(--text);
-      box-shadow: inset 0 0 0 1000px var(--control-bg);
-      border-color: var(--control-stroke);
-      transition: background-color 9999s ease-out;
-    }
-
-    .module input:-webkit-autofill:focus {
-      border-color: var(--focus);
-    }
-
-    select option { color: #111; }
-
-    input[type="number"] {
-      text-align: center;
-      font-size: 1.35rem;
-      font-weight: 700;
-      letter-spacing: -.02em;
-      -moz-appearance: textfield;
-      padding-left: .5rem;
-      padding-right: .5rem;
-    }
-
-    input[type="number"]::-webkit-outer-spin-button,
-    input[type="number"]::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-
-    .camera-control input[type="number"] {
-      min-height: 3.1rem;
-      height: 100%;
-    }
-
-    .hint {
-      margin: 0;
-      font-size: .78rem;
-      color: var(--muted);
-      line-height: 1.4;
-    }
-
-    .btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: .55rem;
-    }
-
-    .btn-row.single { grid-template-columns: 1fr; }
-
-    button {
-      font: inherit;
-      cursor: pointer;
-      color: var(--text);
-      background: var(--panel-strong);
-      border: 1px solid var(--stroke);
-      border-radius: var(--radius-sm);
-      min-height: 2.75rem;
-      padding: .55rem .7rem;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: .45rem;
-      font-weight: 600;
-      font-size: .88rem;
-      transition: opacity .12s, background-color .12s, border-color .12s;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    button:active:not(:disabled) { opacity: .85; }
-    button:disabled { opacity: .45; cursor: default; }
-
-    button .ico-tile {
-      width: 1.55rem;
-      height: 1.55rem;
-      border-radius: .4rem;
-    }
-
-    button .ico-tile .icon {
-      width: .9rem;
-      height: .9rem;
-    }
-
-    button .btn-label {
-      min-width: 0;
-      text-align: left;
-      line-height: 1.2;
-    }
-
-    button.primary {
-      background: var(--accent);
-      color: var(--btn-fg);
-      border-color: #388bfd;
-    }
-
-    button.primary .ico-tile {
-      background: #1f6feb;
-    }
-
-    button.success {
-      background: var(--panel-strong);
-      border-color: var(--success);
-      color: var(--success);
-    }
-
-    button.danger {
-      background: var(--panel);
-      border-color: var(--danger);
-      color: var(--danger);
-    }
-
-    button:focus-visible {
-      outline: 1px solid var(--focus);
-      outline-offset: 2px;
-    }
-
-    button.ghost {
-      background: transparent;
-    }
-
-    .camera-control {
-      display: grid;
-      grid-template-columns: 3.1rem 1fr 3.1rem;
-      gap: .5rem;
-      align-items: stretch;
-    }
-
-    .camera-control button {
-      margin: 0;
-      padding: 0;
-      font-size: 1.4rem;
-      font-weight: 700;
-      min-height: 3.1rem;
-      background: var(--panel-strong);
-    }
-
-    .slider-block {
-      display: grid;
-      gap: .45rem;
-      padding: .7rem .8rem;
-      border-radius: var(--radius-sm);
-      background: var(--bg);
-      border: 1px solid var(--stroke);
-    }
-
-    .slider-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: .5rem;
-    }
-
-    .slider-top .row-label { text-transform: none; letter-spacing: 0; font-size: .85rem; color: var(--text); }
-
-    .slider-top output {
-      font-variant-numeric: tabular-nums;
-      font-weight: 650;
-      color: var(--muted);
-      font-size: .85rem;
-    }
-
-    .slider-line {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: .55rem;
-      align-items: center;
-    }
-
-    .slider-line .ico-tile {
-      width: 1.7rem;
-      height: 1.7rem;
-    }
-
-    input[type="range"] {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 100%;
-      height: 1.85rem;
-      background: transparent;
-      margin: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    input[type="range"]::-webkit-slider-runnable-track {
-      height: .3rem;
-      border-radius: 999px;
-      background: var(--stroke);
-    }
-
-    input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 1.5rem;
-      height: 1.5rem;
-      margin-top: -.6rem;
-      border-radius: 50%;
-      background: var(--text);
-      border: 1px solid var(--stroke);
-    }
-
-    input[type="range"]:focus {
-      outline: none;
-    }
-
-    input[type="range"]:focus-visible::-webkit-slider-thumb {
-      border-color: var(--focus);
-      outline: 1px solid var(--focus);
-    }
-
-    input[type="range"]::-moz-range-track {
-      height: .3rem;
-      border-radius: 999px;
-      background: var(--stroke);
-    }
-
-    input[type="range"]::-moz-range-thumb {
-      width: 1.5rem;
-      height: 1.5rem;
-      border-radius: 50%;
-      background: var(--text);
-      border: 1px solid var(--stroke);
-    }
-
-    input[type="range"]:focus-visible::-moz-range-thumb {
-      border-color: var(--focus);
-      outline: 1px solid var(--focus);
-    }
-
-    .sep {
-      height: 1px;
-      background: var(--stroke-soft);
-      margin: .15rem 0;
-    }
-
-    .actions-stack {
-      display: grid;
-      gap: .55rem;
-    }
-
-    .actions-stack button {
-      width: 100%;
-      justify-content: flex-start;
-      padding-left: .65rem;
-    }
-
-    button.ghost.icon-only {
-      gap: 0;
-    }
-
-    @media (max-width: 360px) {
-      .shell { padding: .75rem .75rem 2rem; }
-      .btn-row { grid-template-columns: 1fr; }
-      button .btn-label { font-size: .82rem; }
-    }
-  </style>
+@font-face {
+  font-family: "Russo One";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("data:font/woff2;base64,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") format("woff2");
+}
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --glass: rgba(255,255,255,.14);
+  --text: #fff;
+  --muted: rgba(235,235,245,.55);
+  --field: rgba(255,255,255,.1);
+  --btn: rgba(255,255,255,.16);
+  --tile: rgba(255,255,255,.16);
+  --switch-bg: rgba(0,0,0,.28);
+  --pill-track: rgba(120,120,128,.36);
+  --help: rgba(235,235,245,.78);
+  --block-on: rgba(10,132,255,.22);
+  --accent: #0a84ff;
+  --success: #30d158;
+  --danger: #ff453a;
+  --font: "Russo One", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --w: min(92vw, 430px);
+  --u: calc(var(--w) * .01);
+  --gap: calc(var(--u) * 2);
+  --pad: calc(var(--u) * 2.4);
+  --ctl: calc(var(--u) * 11);
+  --fs: calc(var(--u) * 3.9);
+  --fs-sm: calc(var(--u) * 3.1);
+  /* Nested corner: outer = inner + padding */
+  --r: calc(var(--u) * 3.2);
+  --r-card: calc(var(--r) + var(--pad));
+  --r-tile: calc(var(--r) * 2.2);
+  --r-pill: 999px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f2f7;
+  --glass: rgba(255,255,255,.86);
+  --text: #1c1c1e;
+  --muted: rgba(60,60,67,.55);
+  --field: rgba(118,118,128,.12);
+  --btn: rgba(118,118,128,.16);
+  --tile: rgba(118,118,128,.16);
+  --switch-bg: rgba(118,118,128,.12);
+  --pill-track: rgba(120,120,128,.28);
+  --help: rgba(60,60,67,.72);
+  --block-on: rgba(10,132,255,.16);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --bg: #f2f2f7;
+    --glass: rgba(255,255,255,.86);
+    --text: #1c1c1e;
+    --muted: rgba(60,60,67,.55);
+    --field: rgba(118,118,128,.12);
+    --btn: rgba(118,118,128,.16);
+    --tile: rgba(118,118,128,.16);
+    --switch-bg: rgba(118,118,128,.12);
+    --pill-track: rgba(120,120,128,.28);
+    --help: rgba(60,60,67,.72);
+    --block-on: rgba(10,132,255,.16);
+  }
+}
+* { box-sizing: border-box; }
+html, body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+body {
+  margin: 0; min-height: 100dvh; color: var(--text);
+  font: var(--fs)/1.25 var(--font);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none;
+}
+input, select, textarea, .btn-label, [contenteditable] {
+  -webkit-user-select: text; user-select: text;
+}
+body::before { display: none; }
+.shell {
+  position: relative; z-index: 1;
+  width: var(--w); margin: 0 auto;
+  padding: calc(var(--u) * 3 + var(--safe-t)) calc(var(--u) * 3) calc(var(--u) * 4 + var(--safe-b));
+}
+
+.app-title {
+  margin: 0 0 calc(var(--u) * 2); padding: 0 calc(var(--u) * .4);
+  font-size: calc(var(--u) * 5.4); font-weight: 400; letter-spacing: .02em;
+  line-height: 1.15; color: var(--text);
+}
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2); margin-bottom: calc(var(--u) * 3); }
+.brand-logo { display: block; height: calc(var(--u) * 5.5); width: auto; max-width: calc(var(--u) * 42); object-fit: contain; object-position: left center; }
+.top-actions { display: flex; align-items: center; gap: calc(var(--u) * 1.4); flex: 0 0 auto; }
+.theme-btn {
+  width: var(--ctl); height: var(--ctl); min-height: var(--ctl); padding: 0; border: 0; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer;
+  background: var(--glass); -webkit-tap-highlight-color: transparent;
+}
+.theme-btn .theme-moon { display: none; }
+[data-theme="light"] .theme-btn .theme-sun { display: none; }
+[data-theme="light"] .theme-btn .theme-moon { display: block; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .theme-btn .theme-sun { display: none; }
+  :root:not([data-theme]) .theme-btn .theme-moon { display: block; }
+}
+.lang {
+  display: flex; align-items: center; gap: calc(var(--u) * 1.2);
+  padding: calc(var(--u) * .6) calc(var(--u) * 2) calc(var(--u) * .6) calc(var(--u) * 1.2); border-radius: 999px;
+}
+.lang span[data-i] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.lang select {
+  appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; color: var(--text);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  max-width: calc(var(--u) * 28);
+  padding: 0 calc(var(--u) * 5.5) 0 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' fill='none'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%238e8e93' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right calc(var(--u) * .4) center; background-size: calc(var(--u) * 2.2) auto;
+}
+.lang select option { color: #111; }
+.portal, #displayForm, .block form { display: grid; gap: var(--gap); }
+.glass {
+  background: var(--glass);
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  backdrop-filter: blur(24px) saturate(1.7);
+}
+.block { border-radius: var(--r-card); padding: var(--pad); display: grid; gap: var(--gap); }
+.block h2 {
+  margin: 0; padding-left: calc(var(--u) * 1.2); font-size: calc(var(--u) * 3.8); font-weight: 600; letter-spacing: -.02em;
+  display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 2);
+}
+.block h2 .meta { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: calc(var(--u) * 46); }
+.block.on { background: var(--block-on); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: end; }
+.field { display: grid; gap: calc(var(--u) * .7); min-width: 0; }
+.field > label, .lab {
+  line-height: 1.25;
+  font-size: var(--fs-sm); font-weight: 600; color: var(--muted);
+}
+input, select, .btn {
+  width: 100%; height: var(--ctl); min-height: var(--ctl); border-radius: var(--r);
+  font: inherit; font-size: var(--fs); line-height: 1.15;
+}
+input, select {
+  border: 0;
+  background: var(--field); color: var(--text);
+  padding: 0 calc(var(--u) * 2.4);
+  -webkit-appearance: none; appearance: none;
+}
+select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238e8e93' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right calc(var(--u) * 2) center; padding-right: calc(var(--u) * 5);
+}
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+select option { color: #111; }
+input::placeholder { color: var(--muted); }
+.hint { margin: 0; font-size: var(--fs-sm); line-height: 1.35; color: var(--muted); }
+.ota-row { display: grid; gap: calc(var(--u) * 1.2); }
+.ota-row input[type=file] {
+  height: auto; min-height: var(--ctl); padding: calc(var(--u) * 1.6) calc(var(--u) * 2);
+  font-size: var(--fs-sm);
+}
+.ota-progress {
+  display: none; height: calc(var(--u) * 1.6); border-radius: 999px;
+  background: var(--pill-track); overflow: hidden;
+}
+.ota-progress.on { display: block; }
+.ota-progress > span {
+  display: block; height: 100%; width: 0; background: var(--accent);
+  transition: width .12s linear;
+}
+.btn {
+  font-weight: 600; color: var(--text);
+  border: 0;
+  background: var(--btn); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 1);
+  padding: 0 calc(var(--u) * 1.4); overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn .btn-label { min-width: 0; font-size: calc(var(--u) * 3.3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn:disabled { opacity: .45; }
+.btn.ok, .btn.go, .btn.bad { color: #fff; }
+.btn.ok { background: var(--success); }
+.btn.go { background: var(--accent); }
+.btn.bad { background: var(--danger); }
+.btn.icon-only { padding: 0; gap: 0; }
+.btn.icon-only .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.btn.icon-only.show-label .btn-label {
+  position: static; width: auto; height: auto; clip: auto; overflow: hidden; font-size: calc(var(--u) * 2.6);
+}
+.icon { width: calc(var(--u) * 4); height: calc(var(--u) * 4); display: block; fill: currentColor; flex: 0 0 auto; }
+.step { display: grid; grid-template-columns: var(--ctl) minmax(0,1fr) var(--ctl); gap: var(--gap); }
+.step input { text-align: center; font-size: calc(var(--u) * 4.8); font-weight: 600; line-height: 1; -moz-appearance: textfield; }
+.step input::-webkit-outer-spin-button, .step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.step button { font-size: calc(var(--u) * 5); font-weight: 500; padding: 0; }
+.switches { display: grid; border-radius: var(--r); background: var(--switch-bg); overflow: hidden; }
+.switches label {
+  display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2);
+  min-height: var(--ctl); padding: calc(var(--u) * 1.4) calc(var(--u) * 2.4); font-size: calc(var(--u) * 3.3); line-height: 1.3;
+}
+.switches label span { flex: 1; min-width: 0; }
+.switches label + label { border-top: 0; }
+.switches input {
+  appearance: none; -webkit-appearance: none;
+  width: calc(var(--u) * 11); height: calc(var(--u) * 6.4); min-height: 0;
+  border: 0; border-radius: 999px; background: rgba(120,120,128,.45); position: relative; padding: 0; flex: 0 0 auto;
+}
+.switches input::after {
+  content: ""; position: absolute; top: calc(var(--u) * .5); left: calc(var(--u) * .5); width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); border-radius: 50%; background: #fff;
+}
+.switches input:checked { background: var(--accent); }
+.switches input:checked::after { left: calc(var(--u) * 5.1); }
+.switches label:has(input:disabled) { opacity: .5; }
+.cc {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1.55fr 1.55fr 1fr 1fr;
+  grid-template-rows: auto auto;
+  gap: var(--gap);
+  padding: var(--pad);
+  border-radius: var(--r-card);
+  align-items: stretch;
+}
+.pill {
+  --v: 5; grid-row: span 2; position: relative; width: 100%; height: 100%; min-height: 0;
+  border-radius: var(--r-pill); overflow: hidden; touch-action: none; cursor: ns-resize;
+  background: var(--pill-track); border: 0;
+}
+.pill .fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v) * 1%); background: #fff; pointer-events: none; }
+.pill .mark {
+  position: absolute; z-index: 1; left: 50%; bottom: calc(var(--u) * 2.6); transform: translateX(-50%);
+  color: #fff; mix-blend-mode: difference; pointer-events: none;
+}
+.pill .mark .icon { width: calc(var(--u) * 5.2); height: calc(var(--u) * 5.2); }
+.pill input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pill .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pill output {
+  position: absolute; left: calc(var(--u) * .4); right: calc(var(--u) * .4); top: calc(var(--u) * 1.8); z-index: 2;
+  margin: 0; padding: 0; border: 0; outline: 0; background: transparent; display: block;
+  text-align: center; font-size: calc(var(--u) * 2.9); font-weight: 700; line-height: 1; color: #fff;
+  mix-blend-mode: difference; pointer-events: none; -webkit-appearance: none; appearance: none;
+}
+.tile {
+  width: 100%; aspect-ratio: 1; min-width: 0; border-radius: var(--r-tile);
+  border: 0;
+  background: var(--tile);
+  color: var(--text); cursor: pointer; padding: calc(var(--u) * 1.2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * .4);
+  font: inherit; text-align: center; overflow: hidden; position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.tile .icon { width: calc(var(--u) * 5.6); height: calc(var(--u) * 5.6); }
+.tile .lbl {
+  max-width: 100%; font-size: calc(var(--u) * 2.9); font-weight: 600; line-height: 1.15;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tile.on, #toggleScreenSwap.success { background: var(--accent); color: #fff; }
+.acts .btn .icon { width: calc(var(--u) * 4.6); height: calc(var(--u) * 4.6); }
+.acts .btn .btn-label { font-size: calc(var(--u) * 3.1); }
+.menu { border-radius: var(--r-card); padding: 0 var(--pad); }
+.menu summary {
+  list-style: none; cursor: pointer; min-height: var(--ctl);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: var(--fs); font-weight: 600;
+}
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: "›"; color: var(--muted); font-size: calc(var(--u) * 4.4); font-weight: 400; }
+.menu[open] summary::after { content: "⌄"; }
+.help { margin: 0 0 calc(var(--u) * 2); padding: 0 0 0 calc(var(--u) * 4.2); color: var(--help); font-size: calc(var(--u) * 3.2); line-height: 1.45; }
+.help li { margin: calc(var(--u) * .8) 0; }
+.acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--gap); }
+.footer {
+  margin: calc(var(--u) * 4) 0 0; text-align: center;
+}
+.footer p { margin: 0; font-size: calc(var(--u) * 2.8); line-height: 1.4; }
+.footer a { color: var(--muted); text-decoration: none; }
+.footer a:active { color: var(--accent); }
+/* Icons: Material Design Icons (@mdi/svg 7.4.47, Apache-2.0) — inline SVG, no CDN */
+</style>
 </head>
 <body>
-<!--
-  Icons: Font Awesome Free 6 (CC BY 4.0) + Material Design Icons (Apache 2.0).
-  SoftAP-safe: official SVG path data inlined — no CDN / webfont.
--->
   <div class="shell">
+    <h1 class="app-title" data-i="title">ESP32 Tallighty</h1>
     <header class="topbar">
-      <div class="brand">
-        <img class="brand-logo" src="data:image/png;base64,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" width="184" height="48" alt="Tally Arbiter">
+      <div class="brand"><img class="brand-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALgAAAAwCAMAAACVDkBAAAAAkFBMVEVd8VlR7VZb6ldZ5VVZ41RZ4lRY4lRY4VRX4VNZ4FRX31JW31NW3VNS01BfrUk2ejb/V1f/Vlb/VVVgVjf6U1P2UlL0UlL0UVL0UVHtUlDxUFDvUFDvT1DvT0/+RVHjTE2xP0CDMjV0LjFUJSkgRycdPyQaNCEkIyAaGBsVExkQEhgPFBgOFBgNEhcOERcNERdSneNKAAAG8UlEQVR42tWaC3ObOBCAKfiIw8MgRqS2KIcwhJcB/f9/d7uSwPjRNKl9dLqTGYQs5I/1PiHG6f1pUolBrCZGaf2zeYq8GkF36tYSBH+1nyKOEQixqsafBf5tl68mx0aDuw8KbPH6bfdvuJYktQY3H5SNAj+kq0iyzzS4FZSPiW9tEfxtv4qwWIG/2Fb1oKv4pvspcIbyTPD3/tR/ICo+n4/XcvosOEV5rsb7jxR6qlCm43WaGcSnwTOUH2uB96K0PM/cCVF5W8/yT1cZ8vPgcdG1bZvRhbUw9LbHwBdGcQNubl1Dgluu+RA4LL4EjwhI/DXz/4LGTddRGt84j2l87MZLcI6SxmwfofwWeIVxrblTKCG442iNOw9qvLvUeFzjDjDD5B2wr4OfRGBYFtQb/brgBVRMMBNnDXxU/4jZ74CDB/5h8PT3wB1nfY2jqYwSHMz/t8BPCrw/SRYVX9ThFnwOQJi3Tv0FOEsT/HKWqCDHEhC2T+EvncHhjKVs4Zxve6Xxgw4sDC6ZdtBb4AX6mquUL8FLrWNJP6jxLfhNgjqDM0rCiMY0CiMJQUNCQronNCbRBB7CWUT2kkIWezEj3yU4DVVkjGAFJWqHfbTYgl2nfPEe7EzXNYOgREOogmC38/1dEIBd3IA3AUqDd4SDcgkeZfxYoBw5hVhBMyyfOc1hhsd7BZ7hCs7QYmKOn2eU560YRYNDxuJI7nHkEVgOo2rJG2xxVFZ2AQ4x5cW2X0zgA3N3DcM0Lcs0DP8dzq/AT74BAry9HARncBYf2/l3KLI4ITmOjkc5wUkN4I1eUiCFDoch3pFaE6X0UMw7UJaE8uJczin/uAAvTQ/7GMzsMsBYiASZ3vCbW1MJTBmAZAmwgfMZPCXHiQD6woImhHdt14EZgNQHaSqjGFvZNtZAgUUARJUQggt6advxiCWFkGe4JP2ehvl5i+LtjsY3qHEL+PoBNOmjEfjWq4et5DV4td24lt+IUgWiYaHxQ9MVx5znjRg7wSloXBIBBiicScXKOxvhUERssvqFxuGSdhRHXsB9iCMB8HmLNotuwKtS2Xj5Lo1aOSmA3QMfxM5wXLMcwJ89s1yAo0Vy6W85KiyPIvWtoq5FQVKt8YIjFSzgVFs9zbh0Ts5hCIFRHGEL+PEwxMt7h9VFDbPpTVQZFlEFw8m7dE/rRQLfgJeGh6r2TVm6LJyT7UNwJnCtGjWuwMex5THj0jCkBYVQWclRHjINHjEVVcg+4mIYRQ5BMl9u0fD4B9cZ4DKO93McH0QPRoI2br7Y98CFaHwY7CrH8mTKOpsKTfJ6cs7pWxEViih0RcQFM05TwuU8mTSu43jKwDLGbtoAjLuQGsefAIJN/EHmHPphOO0M03kxLd/f3AdX7usH1hYMRpyd8wA7Smtsm2YJfiSJTB5z5gSLws8L+l3PzLXKZNKT1HuirS6ZctZdcIxxSAW6DMpqAr7JnFih266/cdXZDE4L0aKpZoeFjXeTbSqNj/c0rsEhORKOGs/5JEy7S5h8XKsM0g5cT1q7jBp3wAd0R8e25OOr/lyr0KxDi85CFv4cXNo4VTZO2AJ8GFoeQvKR8SiMIhKGkH+Tz4DDgwp/10C78CrDdBNAA3EXvJerX20HLGUBDnoc0RUJzaBluA++iCoQ+2YbZ/UIPtkUeZTWcPcN5F0INXUepr8Eh0hh21vTrE74lGSzgaBivto/A69ciPuqj7vWOHx90Uiwu+CLOE7ZXHaFOnMVVF3SFRiZBMQj8jF4jy7poVTSxiGmQ873VJN82yz3GMptFVOGKxvv5pAA4JA52+4M3smPVeZspswJg4SikcPaAlJ+IVTqFN0gCgDHLT4AF83OxBgI2t9hqWIa3g7PEVwfK1ygwcH+bYwpF+BxpsuMWh5zEqlaZQKX1beuVWpMg+fWLeJyCOBvMeRdJU1+YLpW+Sk4FoWlqvpgIEvDqlLFn5iOqixE8FNfORtd4g7LOL7nWBrmma4Kp+pQBzJZ6DFVHSbRuTrEKjBKuVrK9iTLVYGZkVhXh3zRfVx3+cO5pfmElKqO6S87IPjSCIpxElPM+xTrcZC5eyd4BnNYj6tmR87ECodMS1MayoKcYMsB9bja6oPHE+fOplftj2pwcDgf8SNUPXjwFmqcK3DV2UADozufqQPSkuKZ6m90NknPnzMcT30TY1MvdbXFlx7B3Txzqywo311ZtnzpEdz/8LT2i+C+5znaUv4ucFmDBbql/oPgv3jMfCMyvJRff8z81z7Yfy64bW/+zlcp+PIKUqUhWwdjIfOUuZwylyPIr/hn/aGXV7brPSbT60KyjsjXhRv35Snifdsd15MWNP6cV/kbb+1X4lvvSWKu+08I6kXaU6RZ898+/gMA8s6sSOLTYgAAAABJRU5ErkJggg==" width="184" height="48" alt="Tally Arbiter"></div>
+      <div class="top-actions">
+        <button type="button" id="themeToggle" class="theme-btn" data-aria="themeToggle" aria-label="Theme">
+          <svg class="icon theme-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg>
+          <svg class="icon theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z"/></svg>
+        </button>
+        <label class="lang glass">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.9,17.39C17.64,16.59 16.89,16 16,16H15V13A1,1 0 0,0 14,12H8V10H10A1,1 0 0,0 11,9V7H13A2,2 0 0,0 15,5V4.59C17.93,5.77 20,8.64 20,12C20,14.08 19.2,15.97 17.9,17.39M11,19.93C7.05,19.44 4,16.08 4,12C4,11.38 4.08,10.78 4.21,10.21L9,15V16A2,2 0 0,0 11,18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z"/></svg>
+          <span data-i="language">Language</span>
+          <select id="language">
+            <option value="en">English</option>
+            <option value="zh">繁體中文</option>
+          </select>
+        </label>
       </div>
-      <label class="lang">
-        <span class="ico-tile" aria-hidden="true">
-          <svg class="icon fa" data-icon="globe" viewBox="0 0 512 512" aria-hidden="true"><path d="M352 256c0 22.2-1.2 43.6-3.3 64l-185.3 0c-2.2-20.4-3.3-41.8-3.3-64s1.2-43.6 3.3-64l185.3 0c2.2 20.4 3.3 41.8 3.3 64zm28.8-64l123.1 0c5.3 20.5 8.1 41.9 8.1 64s-2.8 43.5-8.1 64l-123.1 0c2.1-20.6 3.2-42 3.2-64s-1.1-43.4-3.2-64zm112.6-32l-116.7 0c-10-63.9-29.8-117.4-55.3-151.6c78.3 20.7 142 77.5 171.9 151.6zm-149.1 0l-176.6 0c6.1-36.4 15.5-68.6 27-94.7c10.5-23.6 22.2-40.7 33.5-51.5C239.4 3.2 248.7 0 256 0s16.6 3.2 27.8 13.8c11.3 10.8 23 27.9 33.5 51.5c11.6 26 20.9 58.2 27 94.7zm-209 0L18.6 160C48.6 85.9 112.2 29.1 190.6 8.4C165.1 42.6 145.3 96.1 135.3 160zM8.1 192l123.1 0c-2.1 20.6-3.2 42-3.2 64s1.1 43.4 3.2 64L8.1 320C2.8 299.5 0 278.1 0 256s2.8-43.5 8.1-64zM194.7 446.6c-11.6-26-20.9-58.2-27-94.6l176.6 0c-6.1 36.4-15.5 68.6-27 94.6c-10.5 23.6-22.2 40.7-33.5 51.5C272.6 508.8 263.3 512 256 512s-16.6-3.2-27.8-13.8c-11.3-10.8-23-27.9-33.5-51.5zM135.3 352c10 63.9 29.8 117.4 55.3 151.6C112.2 482.9 48.6 426.1 18.6 352l116.7 0zm358.1 0c-30 74.1-93.6 130.9-171.9 151.6c25.5-34.2 45.2-87.7 55.3-151.6l116.7 0z"/></svg>
-        </span>
-        <span data-i="language">Language</span>
-        <select id="language">
-          <option value="en">English</option>
-          <option value="zh">繁體中文</option>
-        </select>
-      </label>
     </header>
 
-    <div class="grid">
-      <!-- Wi-Fi -->
-      <section class="module">
-        <div class="module-head">
-          <div class="ico-tile ico-wifi" aria-hidden="true">
-            <svg class="icon mdi" data-icon="wifi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z"/></svg>
+    <div class="portal">
+      <section class="block glass" id="wifiSection">
+        <h2><span data-i="wifi">Wi-Fi</span><span class="meta" id="wifiTileMeta">—</span></h2>
+        <form id="wifiForm" class="block-body">
+          <div class="row2">
+            <div class="field">
+              <label data-i="wifiName">SSID</label>
+              <input id="ssid" name="ssid" maxlength="32" required value="" data-placeholder="ssidExample" placeholder="e.g. HomeWiFi">
+            </div>
+            <div class="field">
+              <label data-i="wifiPassword">Password</label>
+              <input type="password" name="pass" maxlength="63" autocomplete="new-password" data-placeholder="passExample" placeholder="e.g. password">
+            </div>
           </div>
-          <h2 data-i="wifi">Wi-Fi</h2>
-        </div>
-        <form id="wifiForm" class="module-body">
-          <div class="field">
-            <label data-i="wifiName">SSID</label>
-            <input id="ssid" name="ssid" maxlength="32" required value="">
+          <div class="row2">
+            <div class="field">
+              <label data-i="nearby">Nearby</label>
+              <select id="networks"><option value="" data-i="chooseNetwork">Select…</option></select>
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button type="button" id="scanWifi" class="btn" data-aria="scanWifi" aria-label="Scan">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z"/></svg>
+                <span class="btn-label" data-i="scanWifi">Scan</span>
+              </button>
+            </div>
           </div>
-          <div class="field">
-            <label data-i="nearby">Nearby</label>
-            <select id="networks">
-              <option value="" data-i="chooseNetwork">Select…</option>
-            </select>
-          </div>
-          <div class="btn-row single">
-            <button type="button" id="scanWifi" class="ghost">
-              <span class="ico-tile ico-scan" aria-hidden="true">
-                <svg class="icon fa" data-icon="magnifying-glass" viewBox="0 0 512 512" aria-hidden="true"><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"/></svg>
-              </span>
-              <span class="btn-label" data-i="scanWifi">Scan</span>
-            </button>
-          </div>
-          <div class="field">
-            <label data-i="wifiPassword">Password</label>
-            <input type="password" name="pass" maxlength="63" autocomplete="new-password" data-placeholder="openNetwork" placeholder="Optional">
-          </div>
-          <div class="btn-row single">
-            <button type="submit" class="success">
-              <span class="ico-tile ico-save" aria-hidden="true">
-                <svg class="icon fa" data-icon="floppy-disk" viewBox="0 0 448 512" aria-hidden="true"><path d="M64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-242.7c0-17-6.7-33.3-18.7-45.3L352 50.7C340 38.7 323.7 32 306.7 32L64 32zm0 96c0-17.7 14.3-32 32-32l192 0c17.7 0 32 14.3 32 32l0 64c0 17.7-14.3 32-32 32L96 224c-17.7 0-32-14.3-32-32l0-64zM224 288a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/></svg>
-              </span>
-              <span class="btn-label" data-i="saveWifi">Save</span>
-            </button>
+          <button type="submit" class="btn ok" data-aria="saveWifi" aria-label="Save">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>
+            <span class="btn-label" data-i="saveWifi">Save</span>
+          </button>
+        </form>
+      </section>
+
+      <section class="block glass" id="serverSection">
+        <h2><span data-i="serverTitle">Server</span><span class="meta" id="serverTileMeta">—</span></h2>
+        <form id="serverForm">
+          <div class="row2">
+            <div class="field">
+              <label data-i="serverHost">Host</label>
+              <input name="server" maxlength="253" required value="" data-placeholder="serverExample" placeholder="e.g. 192.168.1.100">
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button type="submit" class="btn ok" data-aria="saveServer" aria-label="Save">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>
+                <span class="btn-label" data-i="saveServer">Save</span>
+              </button>
+            </div>
           </div>
         </form>
       </section>
 
-      <!-- Server -->
-      <section class="module">
-        <div class="module-head">
-          <div class="ico-tile ico-server" aria-hidden="true">
-            <svg class="icon mdi" data-icon="server" viewBox="0 0 24 24" aria-hidden="true"><path d="M4,1H20A1,1 0 0,1 21,2V6A1,1 0 0,1 20,7H4A1,1 0 0,1 3,6V2A1,1 0 0,1 4,1M4,9H20A1,1 0 0,1 21,10V14A1,1 0 0,1 20,15H4A1,1 0 0,1 3,14V10A1,1 0 0,1 4,9M4,17H20A1,1 0 0,1 21,18V22A1,1 0 0,1 20,23H4A1,1 0 0,1 3,22V18A1,1 0 0,1 4,17M9,5H10V3H9V5M9,13H10V11H9V13M9,21H10V19H9V21M5,3V5H7V3H5M5,11V13H7V11H5M5,19V21H7V19H5Z"/></svg>
-          </div>
-          <h2 data-i="serverTitle">Server</h2>
-        </div>
-        <form id="serverForm" class="module-body">
+      <section class="block glass" id="firmwareSection">
+        <h2><span data-i="firmwareTitle">Firmware</span><span class="meta" id="firmwareTileMeta">—</span></h2>
+        <p class="hint" data-i="firmwareHint">Upload firmware.bin or littlefs.bin. Do not power off while updating.</p>
+        <div class="ota-row">
           <div class="field">
+            <label data-i="firmwareApp">Firmware (.bin)</label>
+            <input type="file" id="otaFirmwareFile" accept=".bin,application/octet-stream">
+          </div>
+          <button type="button" id="otaFirmwareBtn" class="btn go" data-aria="firmwareUpdate" aria-label="Update firmware">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
+            <span class="btn-label" data-i="firmwareUpdate">Update firmware</span>
+          </button>
+          <div class="ota-progress" id="otaFirmwareProgress" aria-hidden="true"><span></span></div>
+        </div>
+        <div class="ota-row">
+          <div class="field">
+            <label data-i="firmwareFs">UI / LittleFS (.bin)</label>
+            <input type="file" id="otaFsFile" accept=".bin,application/octet-stream">
+          </div>
+          <button type="button" id="otaFsBtn" class="btn go" data-aria="firmwareUpdateFs" aria-label="Update UI">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
+            <span class="btn-label" data-i="firmwareUpdateFs">Update UI</span>
+          </button>
+          <div class="ota-progress" id="otaFsProgress" aria-hidden="true"><span></span></div>
+        </div>
+        <p class="hint" data-i="firmwareRebootHint">Device reboots after a successful update.</p>
+      </section>
+
+      <form id="displayForm">
+        <section class="block glass">
+          <h2 data-i="cameraNumber">Camera</h2>
+          <div class="step">
+            <button type="button" id="cameraDown" class="btn icon-only" aria-label="Decrease camera number"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,13H5V11H19V13Z"/></svg></button>
+            <input id="camera" name="camera" type="number" min="1" max="10" required value="1">
+            <button type="button" id="cameraUp" class="btn icon-only" aria-label="Increase camera number"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/></svg></button>
+          </div>
+          <div class="field">
+            <label data-i="taDevices">Devices</label>
+            <select id="taDevices"><option value="" data-i="taDevicesEmpty">Not connected</option></select>
+            <p class="hint" id="taDevicesHint" hidden data-i="taDevicesHint"></p>
+          </div>
+          <div class="switches">
             <label>
-              <span class="mini" aria-hidden="true">
-                <svg class="icon fa" data-icon="link" viewBox="0 0 640 512" aria-hidden="true"><path d="M579.8 267.7c56.5-56.5 56.5-148 0-204.5c-50-50-128.8-56.5-186.3-15.4l-1.6 1.1c-14.4 10.3-17.7 30.3-7.4 44.6s30.3 17.7 44.6 7.4l1.6-1.1c32.1-22.9 76-19.3 103.8 8.6c31.5 31.5 31.5 82.5 0 114L422.3 334.8c-31.5 31.5-82.5 31.5-114 0c-27.9-27.9-31.5-71.8-8.6-103.8l1.1-1.6c10.3-14.4 6.9-34.4-7.4-44.6s-34.4-6.9-44.6 7.4l-1.1 1.6C206.5 251.2 213 330 263 380c56.5 56.5 148 56.5 204.5 0L579.8 267.7zM60.2 244.3c-56.5 56.5-56.5 148 0 204.5c50 50 128.8 56.5 186.3 15.4l1.6-1.1c14.4-10.3 17.7-30.3 7.4-44.6s-30.3-17.7-44.6-7.4l-1.6 1.1c-32.1 22.9-76 19.3-103.8-8.6C74 372 74 321 105.5 289.5L217.7 177.2c31.5-31.5 82.5-31.5 114 0c27.9 27.9 31.5 71.8 8.6 103.9l-1.1 1.6c-10.3 14.4-6.9 34.4 7.4 44.6s34.4 6.9 44.6-7.4l1.1-1.6C433.5 260.8 427 182 377 132c-56.5-56.5-148-56.5-204.5 0L60.2 244.3z"/></svg>
-              </span>
-              <span data-i="serverHost">Host</span>
+              <span data-i="hideCameraNumber">Hide number</span>
+              <input type="checkbox" id="hideCameraNumberCheck">
             </label>
-            <input name="server" maxlength="253" required value="">
+            <label>
+              <span data-i="advancedCamera">Advanced 1–99</span>
+              <input type="checkbox" id="advancedCameraCheck">
+            </label>
           </div>
-          <div class="btn-row single">
-            <button type="submit" class="success">
-              <span class="ico-tile ico-save" aria-hidden="true">
-                <svg class="icon fa" data-icon="floppy-disk" viewBox="0 0 448 512" aria-hidden="true"><path d="M64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-242.7c0-17-6.7-33.3-18.7-45.3L352 50.7C340 38.7 323.7 32 306.7 32L64 32zm0 96c0-17.7 14.3-32 32-32l192 0c17.7 0 32 14.3 32 32l0 64c0 17.7-14.3 32-32 32L96 224c-17.7 0-32-14.3-32-32l0-64zM224 288a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/></svg>
-              </span>
-              <span class="btn-label" data-i="saveServer">Save</span>
+        </section>
+
+        <section class="cc glass" aria-label="Display">
+            <button type="button" class="tile" id="rotateLeft" data-aria="rotateLeft" aria-label="Rotate left">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13,4.07V1L8.45,5.55L13,10V6.09C15.84,6.57 18,9.03 18,12C18,14.97 15.84,17.43 13,17.91V19.93C16.95,19.44 20,16.08 20,12C20,7.92 16.95,4.56 13,4.07M7.1,18.32C8.26,19.22 9.61,19.76 11,19.93V17.9C10.13,17.75 9.29,17.41 8.54,16.87L7.1,18.32M6.09,13H4.07C4.24,14.39 4.79,15.73 5.69,16.89L7.1,15.47C6.58,14.72 6.23,13.88 6.09,13M7.11,8.53L5.7,7.11C4.8,8.27 4.24,9.61 4.07,11H6.09C6.23,10.13 6.58,9.28 7.11,8.53Z"/></svg>
+              <span class="lbl" data-i="rotateLeft">Left</span>
             </button>
-          </div>
-        </form>
-      </section>
-
-      <!-- Display -->
-      <section class="module">
-        <div class="module-head">
-          <div class="ico-tile ico-display" aria-hidden="true">
-            <svg class="icon mdi" data-icon="monitor" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z"/></svg>
-          </div>
-          <h2 data-i="display">Display</h2>
-        </div>
-        <form id="displayForm" class="module-body">
-          <div class="field">
-            <label class="row-label">
-              <span class="mini" aria-hidden="true">
-                <svg class="icon mdi" data-icon="camera" viewBox="0 0 24 24" aria-hidden="true"><path d="M4,4H7L9,2H15L17,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"/></svg>
-              </span>
-              <span data-i="cameraNumber">Camera</span>
-            </label>
-            <div class="camera-control">
-              <button type="button" id="cameraDown" aria-label="Decrease camera number">&minus;</button>
-              <input id="camera" name="camera" type="number" min="1" max="9" required value="1">
-              <button type="button" id="cameraUp" aria-label="Increase camera number">+</button>
-            </div>
-          </div>
-
-          <div class="slider-block">
-            <div class="slider-top">
-              <span class="row-label" data-i="textBrightness">Text</span>
+            <button type="button" class="tile" id="rotateRight" data-aria="rotateRight" aria-label="Rotate right">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.89,15.5L18.31,16.89C19.21,15.73 19.76,14.39 19.93,13H17.91C17.77,13.87 17.43,14.72 16.89,15.5M13,17.9V19.92C14.39,19.75 15.74,19.21 16.9,18.31L15.46,16.87C14.71,17.41 13.87,17.76 13,17.9M19.93,11C19.76,9.61 19.21,8.27 18.31,7.11L16.89,8.53C17.43,9.28 17.77,10.13 17.91,11M15.55,5.55L11,1V4.07C7.06,4.56 4,7.92 4,12C4,16.08 7.05,19.44 11,19.93V17.91C8.16,17.43 6,14.97 6,12C6,9.03 8.16,6.57 11,6.09V10L15.55,5.55Z"/></svg>
+              <span class="lbl" data-i="rotateRight">Right</span>
+            </button>
+            <div class="pill" id="textBrightPill" style="--v:5">
+              <div class="fill"></div>
+              <span class="cap" id="textBrightLabel" data-i="textBrightness">Aa</span>
               <output id="textBrightnessValue">5%</output>
+              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
+              <input id="textBrightness" name="text_brightness" type="range" min="1" max="100" value="5" aria-labelledby="textBrightLabel">
             </div>
-            <div class="slider-line">
-              <span class="ico-tile ico-bright" aria-hidden="true">
-                <svg class="icon fa" data-icon="sun" viewBox="0 0 512 512" aria-hidden="true"><path d="M361.5 1.2c5 2.1 8.6 6.6 9.6 11.9L391 121l107.9 19.8c5.3 1 9.8 4.6 11.9 9.6s1.5 10.7-1.6 15.2L446.9 256l62.3 90.3c3.1 4.5 3.7 10.2 1.6 15.2s-6.6 8.6-11.9 9.6L391 391 371.1 498.9c-1 5.3-4.6 9.8-9.6 11.9s-10.7 1.5-15.2-1.6L256 446.9l-90.3 62.3c-4.5 3.1-10.2 3.7-15.2 1.6s-8.6-6.6-9.6-11.9L121 391 13.1 371.1c-5.3-1-9.8-4.6-11.9-9.6s-1.5-10.7 1.6-15.2L65.1 256 2.8 165.7c-3.1-4.5-3.7-10.2-1.6-15.2s6.6-8.6 11.9-9.6L121 121 140.9 13.1c1-5.3 4.6-9.8 9.6-11.9s10.7-1.5 15.2 1.6L256 65.1 346.3 2.8c4.5-3.1 10.2-3.7 15.2-1.6zM160 256a96 96 0 1 1 192 0 96 96 0 1 1 -192 0zm224 0a128 128 0 1 0 -256 0 128 128 0 1 0 256 0z"/></svg>
-              </span>
-              <input id="textBrightness" name="text_brightness" type="range" min="1" max="100" value="5">
-            </div>
-          </div>
-
-          <div class="slider-block">
-            <div class="slider-top">
-              <span class="row-label" data-i="backgroundBrightness">Background</span>
+            <div class="pill" id="bgBrightPill" style="--v:5">
+              <div class="fill"></div>
+              <span class="cap" id="bgBrightLabel" data-i="backgroundBrightness">Bg</span>
               <output id="backgroundBrightnessValue">5%</output>
+              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.55 19.09L4.96 20.5L6.76 18.71L5.34 17.29M12 6C8.69 6 6 8.69 6 12S8.69 18 12 18 18 15.31 18 12C18 8.68 15.31 6 12 6M20 13H23V11H20M17.24 18.71L19.04 20.5L20.45 19.09L18.66 17.29M20.45 5L19.04 3.6L17.24 5.39L18.66 6.81M13 1H11V4H13M6.76 5.39L4.96 3.6L3.55 5L5.34 6.81L6.76 5.39M1 13H4V11H1M13 20H11V23H13"/></svg></span>
+              <input id="backgroundBrightness" name="background_brightness" type="range" min="1" max="100" value="5" aria-labelledby="bgBrightLabel">
             </div>
-            <div class="slider-line">
-              <span class="ico-tile ico-bright" aria-hidden="true">
-                <svg class="icon fa" data-icon="circle-half-stroke" viewBox="0 0 512 512" aria-hidden="true"><path d="M448 256c0-106-86-192-192-192l0 384c106 0 192-86 192-192zM0 256a256 256 0 1 1 512 0A256 256 0 1 1 0 256z"/></svg>
-              </span>
-              <input id="backgroundBrightness" name="background_brightness" type="range" min="1" max="100" value="5">
-            </div>
-          </div>
-
-          <input id="rotation" name="rotation" type="hidden" value="0">
-          <input id="screenSwap" name="screen_swap" type="hidden" value="0">
-
-          <div class="btn-row">
-            <button type="button" id="rotateLeft" class="ghost icon-only" data-aria="rotateLeft" title="Rotate left" aria-label="Rotate left">
-              <span class="ico-tile ico-rotate" aria-hidden="true">
-                <svg class="icon fa" data-icon="rotate-left" viewBox="0 0 512 512" aria-hidden="true"><path d="M48.5 224L40 224c-13.3 0-24-10.7-24-24L16 72c0-9.7 5.8-18.5 14.8-22.2s19.3-1.7 26.2 5.2L98.6 96.6c87.6-86.5 228.7-86.2 315.8 1c87.5 87.5 87.5 229.3 0 316.8s-229.3 87.5-316.8 0c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0c62.5 62.5 163.8 62.5 226.3 0s62.5-163.8 0-226.3c-62.2-62.2-162.7-62.5-225.3-1L185 183c6.9 6.9 8.9 17.2 5.2 26.2s-12.5 14.8-22.2 14.8L48.5 224z"/></svg>
-              </span>
+            <button type="button" class="tile" id="toggleScreenSwap" data-aria="swapScreens" aria-label="Flip">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z"/></svg>
+              <span class="lbl btn-label" data-i="swapScreens">Flip</span>
             </button>
-            <button type="button" id="rotateRight" class="ghost icon-only" data-aria="rotateRight" title="Rotate right" aria-label="Rotate right">
-              <span class="ico-tile ico-rotate" aria-hidden="true">
-                <svg class="icon fa" data-icon="rotate-right" viewBox="0 0 512 512" aria-hidden="true"><path d="M463.5 224l8.5 0c13.3 0 24-10.7 24-24l0-128c0-9.7-5.8-18.5-14.8-22.2s-19.3-1.7-26.2 5.2L413.4 96.6c-87.6-86.5-228.7-86.2-315.8 1c-87.5 87.5-87.5 229.3 0 316.8s229.3 87.5 316.8 0c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0c-62.5 62.5-163.8 62.5-226.3 0s-62.5-163.8 0-226.3c62.2-62.2 162.7-62.5 225.3-1L327 183c-6.9 6.9-8.9 17.2-5.2 26.2s12.5 14.8 22.2 14.8l119.5 0z"/></svg>
-              </span>
+            <button type="button" class="tile" id="resetRotation" data-aria="resetRotation" aria-label="Reset">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
+              <span class="lbl btn-label" data-i="resetRotation">Reset</span>
             </button>
-          </div>
+        </section>
 
-          <div class="btn-row single">
-            <button type="button" id="resetRotation" class="ghost">
-              <span class="ico-tile ico-rotate" aria-hidden="true">
-                <svg class="icon fa" data-icon="arrows-rotate" viewBox="0 0 512 512" aria-hidden="true"><path d="M105.1 202.6c7.7-21.8 20.2-42.3 37.8-59.8c62.5-62.5 163.8-62.5 226.3 0L386.3 160 352 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l111.5 0c0 0 0 0 0 0l.4 0c17.7 0 32-14.3 32-32l0-112c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 35.2L414.4 97.6c-87.5-87.5-229.3-87.5-316.8 0C73.2 122 55.6 150.7 44.8 181.4c-5.9 16.7 2.9 34.9 19.5 40.8s34.9-2.9 40.8-19.5zM39 289.3c-5 1.5-9.8 4.2-13.7 8.2c-4 4-6.7 8.8-8.1 14c-.3 1.2-.6 2.5-.8 3.8c-.3 1.7-.4 3.4-.4 5.1L16 432c0 17.7 14.3 32 32 32s32-14.3 32-32l0-35.1 17.6 17.5c0 0 0 0 0 0c87.5 87.4 229.3 87.4 316.7 0c24.4-24.4 42.1-53.1 52.9-83.8c5.9-16.7-2.9-34.9-19.5-40.8s-34.9 2.9-40.8 19.5c-7.7 21.8-20.2 42.3-37.8 59.8c-62.5 62.5-163.8 62.5-226.3 0l-.1-.1L125.6 352l34.4 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L48.4 288c0 0 0 0 0 0l-.4 0c-1.6 0-3.2 .1-4.8 .3z"/></svg>
-              </span>
-              <span class="btn-label" data-i="resetRotation">Reset rotation</span>
-            </button>
-          </div>
+        <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
+        <input id="advancedCamera" name="advanced_camera" type="hidden" value="0">
+        <input id="rotation" name="rotation" type="hidden" value="0">
+        <input id="screenSwap" name="screen_swap" type="hidden" value="0">
 
-          <div class="btn-row single">
-            <button type="button" id="toggleScreenSwap" class="ghost">
-              <span class="ico-tile ico-rotate" aria-hidden="true">
-                <svg class="icon fa" data-icon="right-left" viewBox="0 0 512 512" aria-hidden="true"><path d="M376 160H179.3l46.7-46.7a16 16 0 1 0-22.6-22.6l-72.1 72.1a16 16 0 0 0 0 22.6l72.1 72.1a16 16 0 0 0 22.6-22.6L179.3 192H376c13.3 0 24 10.7 24 24v32a16 16 0 0 0 32 0v-32c0-30.9-25.1-56-56-56zM112 256c0-30.9 25.1-56 56-56h196.7l-46.7-46.7a16 16 0 1 0 22.6-22.6l72.1 72.1a16 16 0 0 0 0 22.6l-72.1 72.1a16 16 0 0 0-22.6-22.6L364.7 320H168c-13.3 0-24-10.7-24-24v-32a16 16 0 0 0-32 0v32c0 30.9 25.1 56 56 56z"/></svg>
-              </span>
-              <span class="btn-label" data-i="swapScreens">Swap camera &amp; talent screens</span>
-            </button>
-          </div>
+        <details class="menu glass">
+          <summary><span data-i="buttonsHelp">Manual</span></summary>
+          <ul class="help">
+            <li data-i="helpHoldSet">SET 2s — menu</li>
+            <li data-i="helpShortSet">SET — flip</li>
+            <li data-i="helpSingleUpDown">UP/DOWN — cam ±1</li>
+            <li data-i="helpDoubleUpDown">UP/DOWN×2 — rotate</li>
+            <li data-i="helpMenu">Menu — hotspot / brightness</li>
+          </ul>
+        </details>
 
-          <div class="btn-row single">
-            <button type="submit" id="saveDisplay" class="success">
-              <span class="ico-tile ico-save" aria-hidden="true">
-                <svg class="icon fa" data-icon="floppy-disk" viewBox="0 0 448 512" aria-hidden="true"><path d="M64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-242.7c0-17-6.7-33.3-18.7-45.3L352 50.7C340 38.7 323.7 32 306.7 32L64 32zm0 96c0-17.7 14.3-32 32-32l192 0c17.7 0 32 14.3 32 32l0 64c0 17.7-14.3 32-32 32L96 224c-17.7 0-32-14.3-32-32l0-64zM224 288a64 64 0 1 1 0 128 64 64 0 1 1 0-128z"/></svg>
-              </span>
-              <span class="btn-label" data-i="saveDisplay">Save</span>
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <!-- Actions -->
-      <section class="module">
-        <div class="module-head">
-          <div class="ico-tile ico-actions" aria-hidden="true">
-            <svg class="icon fa" data-icon="shield-halved" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 0c4.6 0 9.2 1 13.4 2.9L457.7 82.8c22 9.3 38.4 31 38.3 57.2c-.5 99.2-41.3 280.7-213.6 363.2c-16.7 8-36.1 8-52.8 0C57.3 420.7 16.5 239.2 16 140c-.1-26.2 16.3-47.9 38.3-57.2L242.7 2.9C246.8 1 251.4 0 256 0zm0 66.8l0 378.1C394 378 431.1 230.1 432 141.4L256 66.8s0 0 0 0z"/></svg>
-          </div>
-          <h2 data-i="actions">Actions</h2>
-        </div>
-        <div class="module-body actions-stack">
-          <button type="button" id="finish" class="primary">
-            <span class="ico-tile ico-hotspot" aria-hidden="true">
-              <svg class="icon mdi" data-icon="access-point" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.93,4.93C3.12,6.74 2,9.24 2,12C2,14.76 3.12,17.26 4.93,19.07L6.34,17.66C4.89,16.22 4,14.22 4,12C4,9.79 4.89,7.78 6.34,6.34L4.93,4.93M19.07,4.93L17.66,6.34C19.11,7.78 20,9.79 20,12C20,14.22 19.11,16.22 17.66,17.66L19.07,19.07C20.88,17.26 22,14.76 22,12C22,9.24 20.88,6.74 19.07,4.93M7.76,7.76C6.67,8.85 6,10.35 6,12C6,13.65 6.67,15.15 7.76,16.24L9.17,14.83C8.45,14.11 8,13.11 8,12C8,10.89 8.45,9.89 9.17,9.17L7.76,7.76M16.24,7.76L14.83,9.17C15.55,9.89 16,10.89 16,12C16,13.11 15.55,14.11 14.83,14.83L16.24,16.24C17.33,15.15 18,13.65 18,12C18,10.35 17.33,8.85 16.24,7.76M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10Z"/></svg>
-            </span>
+        <div class="acts">
+          <button type="submit" id="saveDisplay" class="btn ok">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>
+            <span class="btn-label" data-i="saveDisplay">Save</span>
+          </button>
+          <button type="button" id="finish" class="btn go">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z"/></svg>
             <span class="btn-label" data-i="finish">Finish</span>
           </button>
-
-          <div class="sep"></div>
-
-          <button type="button" id="resetAll" class="danger">
-            <span class="ico-tile ico-reset" aria-hidden="true">
-              <svg class="icon fa" data-icon="trash-can" viewBox="0 0 448 512" aria-hidden="true"><path d="M135.2 17.7C140.6 6.8 151.7 0 163.8 0L284.2 0c12.1 0 23.2 6.8 28.6 17.7L320 32l96 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 96C14.3 96 0 81.7 0 64S14.3 32 32 32l96 0 7.2-14.3zM32 128l384 0 0 320c0 35.3-28.7 64-64 64L96 512c-35.3 0-64-28.7-64-64l0-320zm96 64c-8.8 0-16 7.2-16 16l0 224c0 8.8 7.2 16 16 16s16-7.2 16-16l0-224c0-8.8-7.2-16-16-16zm96 0c-8.8 0-16 7.2-16 16l0 224c0 8.8 7.2 16 16 16s16-7.2 16-16l0-224c0-8.8-7.2-16-16-16zm96 0c-8.8 0-16 7.2-16 16l0 224c0 8.8 7.2 16 16 16s16-7.2 16-16l0-224c0-8.8-7.2-16-16-16z"/></svg>
-            </span>
+          <button type="button" id="resetAll" class="btn bad">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/></svg>
             <span class="btn-label" data-i="resetAll">Reset</span>
           </button>
         </div>
-      </section>
+      </form>
     </div>
+    <footer class="footer">
+      <p><a href="https://www.instagram.com/rio.drp/" target="_blank" rel="noopener">Designed and built with ❤️ by Rio.</a></p>
+    </footer>
   </div>
-
   <script>
+
     const $ = id => document.getElementById(id),
       T = {
         en: {
-          title: 'Tallighty',
+          title: 'ESP32 Tallighty Setup',
           language: 'Language',
+          themeToggle: 'Theme',
           wifi: 'Wi-Fi',
           wifiName: 'SSID',
           nearby: 'Nearby',
           chooseNetwork: 'Select…',
           scanWifi: 'Scan',
-          scanning: 'Scanning…',
-          networksFound: '{count} found',
-          noNetworks: 'None found',
+          scanning: '…',
+          networksFound: '{count}',
+          noNetworks: '0',
           wifiPassword: 'Password',
           openNetwork: 'Optional',
+          ssidExample: 'e.g. HomeWiFi',
+          passExample: 'e.g. password',
+          serverExample: 'e.g. 192.168.1.100',
           saveWifi: 'Save',
           serverTitle: 'Server',
           serverHost: 'Host',
           saveServer: 'Save',
           display: 'Display',
           cameraNumber: 'Camera',
-          textBrightness: 'Text',
-          backgroundBrightness: 'Background',
-          rotateLeft: 'Rotate left',
-          rotateRight: 'Rotate right',
-          resetRotation: 'Reset rotation',
-          swapScreens: 'Swap camera & talent screens',
+          taDevices: 'Devices',
+          taDevicesEmpty: 'Not connected',
+          taDevicesHint: '',
+          hideCameraNumber: 'Hide number',
+          advancedCamera: 'Advanced 1–99',
+          textBrightness: 'Aa',
+          backgroundBrightness: 'Bg',
+          rotateLeft: 'Left',
+          rotateRight: 'Right',
+          resetRotation: 'Reset',
+          swapScreens: 'Flip',
           saveDisplay: 'Save',
+          buttonsHelp: 'Manual',
+          helpHoldSet: 'SET 2s — menu',
+          helpShortSet: 'SET — flip',
+          helpSingleUpDown: 'UP/DOWN — cam ±1',
+          helpDoubleUpDown: 'UP/DOWN×2 — rotate',
+          helpMenu: 'Menu — hotspot / brightness',
           actions: 'Actions',
-          finish: 'Finish',
-          finishing: 'Finishing…',
-          finishStation: 'Hotspot off. Setup at {ip}.',
-          finishNoStation: 'Hotspot off. No Wi-Fi IP yet.',
-          saving: 'Saving…',
-          saved: 'Saved',
-          failed: 'Failed',
+          finish: 'Done',
+          finishing: '…',
+          finishStation: 'Hotspot off · {ip}',
+          finishNoStation: 'Hotspot off',
+          saving: '…',
+          saved: 'OK',
+          failed: 'Err',
           resetAll: 'Reset',
-          resetConfirm: 'Reset all settings and restart?',
-          resetting: 'Resetting…',
-          resetRestart: 'Cleared. Restarting…'
+          resetConfirm: 'Confirm?',
+          resetting: '…',
+          resetRestart: 'Restarting…',
+          notSet: '—',
+          firmwareTitle: 'Firmware',
+          firmwareHint: 'Upload firmware.bin or littlefs.bin. Do not power off while updating.',
+          firmwareApp: 'Firmware (.bin)',
+          firmwareFs: 'UI / LittleFS (.bin)',
+          firmwareUpdate: 'Update firmware',
+          firmwareUpdateFs: 'Update UI',
+          firmwareConfirm: 'Flash this file?',
+          firmwareUploading: 'Uploading…',
+          firmwareRebooting: 'Rebooting…',
+          firmwarePickFile: 'Choose a .bin',
+          firmwareRebootHint: 'Device reboots after a successful update.'
         },
         zh: {
-          title: 'Tallighty',
+          title: 'ESP32 Tallighty Setup',
           language: '語言',
+          themeToggle: '主題',
           wifi: 'Wi-Fi',
           wifiName: 'SSID',
           nearby: '附近',
           chooseNetwork: '選擇…',
           scanWifi: '掃描',
-          scanning: '掃描中…',
-          networksFound: '找到 {count} 個',
-          noNetworks: '無結果',
+          scanning: '…',
+          networksFound: '{count}',
+          noNetworks: '0',
           wifiPassword: '密碼',
           openNetwork: '選填',
+          ssidExample: '例如 HomeWiFi',
+          passExample: '例如 password',
+          serverExample: '例如 192.168.1.100',
           saveWifi: '儲存',
           serverTitle: '伺服器',
           serverHost: '主機',
           saveServer: '儲存',
           display: '顯示',
-          cameraNumber: '攝影機',
-          textBrightness: '文字',
-          backgroundBrightness: '背景',
-          rotateLeft: '向左旋轉',
-          rotateRight: '向右旋轉',
-          resetRotation: '重設旋轉',
-          swapScreens: '調轉 Camera / Talent 螢幕',
+          cameraNumber: '機號',
+          taDevices: '裝置',
+          taDevicesEmpty: '未連線',
+          taDevicesHint: '',
+          hideCameraNumber: '隱藏號碼',
+          advancedCamera: '進階 1–99',
+          textBrightness: 'Aa',
+          backgroundBrightness: '底',
+          rotateLeft: '左',
+          rotateRight: '右',
+          resetRotation: '重設',
+          swapScreens: '調轉',
           saveDisplay: '儲存',
+          buttonsHelp: '說明書',
+          helpHoldSet: 'SET 2秒 — 選單',
+          helpShortSet: 'SET — 調轉',
+          helpSingleUpDown: 'UP/DOWN — 機號 ±1',
+          helpDoubleUpDown: 'UP/DOWN×2 — 旋轉',
+          helpMenu: '選單 — 熱點／亮度',
           actions: '操作',
           finish: '完成',
-          finishing: '完成中…',
-          finishStation: '熱點已關。設定：{ip}',
-          finishNoStation: '熱點已關。尚無 Wi-Fi IP。',
-          saving: '儲存中…',
-          saved: '已儲存',
+          finishing: '…',
+          finishStation: '熱點已關 · {ip}',
+          finishNoStation: '熱點已關',
+          saving: '…',
+          saved: 'OK',
           failed: '失敗',
           resetAll: '重設',
-          resetConfirm: '重設所有設定並重新啟動？',
-          resetting: '重設中…',
-          resetRestart: '已清除。重新啟動…'
+          resetConfirm: '確認？',
+          resetting: '…',
+          resetRestart: '重啟中…',
+          notSet: '—',
+          firmwareTitle: '韌體',
+          firmwareHint: '上傳 firmware.bin 或 littlefs.bin。更新時請勿斷電。',
+          firmwareApp: '韌體 (.bin)',
+          firmwareFs: '介面 / LittleFS (.bin)',
+          firmwareUpdate: '更新韌體',
+          firmwareUpdateFs: '更新介面',
+          firmwareConfirm: '確定燒錄此檔？',
+          firmwareUploading: '上傳中…',
+          firmwareRebooting: '重啟中…',
+          firmwarePickFile: '請選擇 .bin',
+          firmwareRebootHint: '成功後裝置會自動重啟。'
         }
       },
       tr = k => T[lang][k] || T.en[k] || k;
@@ -891,32 +631,70 @@
       previewBusy = false,
       previewPending = false,
       previewTimer = 0;
+    // Don't let /display-state polling clobber fields the user is editing
+    // (mobile often blurs inputs, so activeElement alone is not enough).
+    const dirty = new Set();
+    const markDirty = key => { if (key) dirty.add(key) };
+    const clearDirty = (...keys) => keys.forEach(k => dirty.delete(k));
+    const isEditing = el => !!(el && (document.activeElement === el || dirty.has(el.id) || dirty.has(el.name)));
 
-    /* Prefer .btn-label / [data-i] child so SVG icons survive feedback text swaps */
     const textTarget = el => el.querySelector('.btn-label') || (el.matches && el.matches('[data-i]') ? el : el.querySelector('[data-i]')) || el,
       resetButton = b => {
         clearTimeout(b.resetTimer);
+        b.classList.remove('show-label');
         const t = textTarget(b),
           key = t.dataset.i || b.dataset.i;
         if (key) t.textContent = tr(key)
       },
       feedback = (b, text, delay = 1800) => {
         clearTimeout(b.resetTimer);
+        b.classList.add('show-label');
         textTarget(b).textContent = text;
         if (delay) b.resetTimer = setTimeout(() => resetButton(b), delay)
       },
       translate = () => {
         document.documentElement.lang = lang;
-        document.querySelectorAll('[data-i]').forEach(el => {
-          el.textContent = tr(el.dataset.i)
-        });
+        document.querySelectorAll('[data-i]').forEach(el => { el.textContent = tr(el.dataset.i) });
         document.querySelectorAll('[data-placeholder]').forEach(e => e.placeholder = tr(e.dataset.placeholder));
         document.querySelectorAll('[data-aria]').forEach(el => {
           const t = tr(el.dataset.aria);
           el.setAttribute('aria-label', t);
           el.setAttribute('title', t)
-        })
+        });
+        updateConnectivityTiles()
       };
+
+    const updateConnectivityTiles = () => {
+      const ssid = ($('ssid') && $('ssid').value || '').trim();
+      const serverEl = document.querySelector('#serverForm [name=server]');
+      const server = (serverEl && serverEl.value || '').trim();
+      $('wifiTileMeta').textContent = ssid || tr('notSet');
+      $('serverTileMeta').textContent = server || tr('notSet');
+      $('wifiSection').classList.toggle('on', !!ssid);
+      $('serverSection').classList.toggle('on', !!server)
+    };
+
+    const systemTheme = () => (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark',
+      applyTheme = (t, persist) => {
+        document.documentElement.setAttribute('data-theme', t);
+        if (persist) try { localStorage.setItem('tl-theme', t) } catch (e) {}
+      },
+      initTheme = () => {
+        let t = '';
+        try { t = localStorage.getItem('tl-theme') || '' } catch (e) {}
+        applyTheme(t === 'light' || t === 'dark' ? t : systemTheme(), false)
+      };
+    initTheme();
+    $('themeToggle').onclick = () => {
+      const cur = document.documentElement.getAttribute('data-theme') || systemTheme();
+      applyTheme(cur === 'light' ? 'dark' : 'light', true)
+    };
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', e => {
+        try { if (localStorage.getItem('tl-theme')) return } catch (err) {}
+        applyTheme(e.matches ? 'light' : 'dark', false)
+      })
+    }
 
     $('language').onchange = e => {
       lang = e.target.value;
@@ -929,13 +707,17 @@
       try {
         let r = await fetch(url, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded'
-            },
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams(new FormData(form))
           }),
           m = await r.text();
         feedback(button, m || tr(r.ok ? 'saved' : 'failed'), r.ok ? 4000 : 5000);
+        if (r.ok) {
+          if (url === '/save-wifi') clearDirty('ssid', 'pass');
+          if (url === '/save-server') clearDirty('server');
+          if (url === '/save-display') clearDirty('camera');
+          updateConnectivityTiles()
+        }
         return r.ok
       } catch (e) {
         feedback(button, tr('failed'));
@@ -975,17 +757,12 @@
     }
 
     async function preview() {
-      if (previewBusy) {
-        previewPending = true;
-        return
-      }
+      if (previewBusy) { previewPending = true; return }
       previewBusy = true;
       try {
         let r = await fetch('/preview-display', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded'
-          },
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(new FormData($('displayForm')))
         });
         if (!r.ok) feedback($('saveDisplay'), tr('failed'))
@@ -993,10 +770,7 @@
         feedback($('saveDisplay'), tr('failed'))
       } finally {
         previewBusy = false;
-        if (previewPending) {
-          previewPending = false;
-          preview()
-        }
+        if (previewPending) { previewPending = false; preview() }
       }
     }
 
@@ -1005,50 +779,142 @@
       const b = $('toggleScreenSwap');
       b.classList.toggle('ghost', !on);
       b.classList.toggle('success', on);
+      b.classList.toggle('on', on)
     };
 
+    const cameraMax = () => $('advancedCamera').value === '1' ? 99 : 10;
+
+    const syncCameraBounds = () => {
+      const max = cameraMax();
+      $('camera').max = max;
+      let v = +$('camera').value || 1;
+      if (v > max) { v = max; $('camera').value = v }
+      if (v < 1) $('camera').value = 1
+    };
+
+    const syncCameraFlags = () => {
+      const adv = $('advancedCameraCheck').checked;
+      $('advancedCamera').value = adv ? '1' : '0';
+      if (adv) {
+        $('hideCameraNumberCheck').checked = true;
+        $('hideCameraNumberCheck').disabled = true
+      } else {
+        $('hideCameraNumberCheck').disabled = false
+      }
+      $('hideCameraNumber').value = $('hideCameraNumberCheck').checked ? '1' : '0';
+      syncCameraBounds()
+    };
+
+    const applyDisplayFlagsFromState = d => {
+      $('advancedCameraCheck').checked = !!d.advancedCamera;
+      $('hideCameraNumberCheck').checked = !!d.hideCameraNumber || !!d.advancedCamera;
+      syncCameraFlags()
+    };
+
+    async function refreshTaDevices() {
+      const sel = $('taDevices');
+      const prev = sel.value;
+      try {
+        let r = await fetch('/devices', { cache: 'no-store' });
+        if (!r.ok) throw 0;
+        let list = await r.json();
+        if (!Array.isArray(list)) list = [];
+        sel.length = 0;
+        const empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = tr('taDevicesEmpty');
+        empty.dataset.i = 'taDevicesEmpty';
+        sel.appendChild(empty);
+        list.forEach(d => {
+          if (!d || d.number < 1) return;
+          const o = document.createElement('option');
+          o.value = String(d.number);
+          o.dataset.id = d.id || '';
+          o.textContent = d.name || ('#' + d.number);
+          sel.appendChild(o)
+        });
+        const cam = String(+$('camera').value || 1);
+        if ([...sel.options].some(o => o.value === cam)) sel.value = cam;
+        else if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+        else sel.value = ''
+      } catch (e) {
+        if (sel.options.length === 0) {
+          const empty = document.createElement('option');
+          empty.value = '';
+          empty.textContent = tr('taDevicesEmpty');
+          empty.dataset.i = 'taDevicesEmpty';
+          sel.appendChild(empty)
+        }
+      }
+    }
+
     $('networks').onchange = e => {
-      if (e.target.value) $('ssid').value = e.target.value
+      if (e.target.value) {
+        $('ssid').value = e.target.value;
+        markDirty('ssid')
+      }
     };
     $('scanWifi').onclick = scan;
-    $('wifiForm').onsubmit = e => {
-      e.preventDefault();
-      send('/save-wifi', e.target, e.submitter)
-    };
-    $('serverForm').onsubmit = e => {
-      e.preventDefault();
-      send('/save-server', e.target, e.submitter)
-    };
+    $('wifiForm').onsubmit = e => { e.preventDefault(); send('/save-wifi', e.target, e.submitter) };
+    $('serverForm').onsubmit = e => { e.preventDefault(); send('/save-server', e.target, e.submitter) };
+    ['ssid', 'camera'].forEach(id => {
+      const el = $(id);
+      if (el) el.addEventListener('input', () => markDirty(id))
+    });
+    document.querySelectorAll('#wifiForm [name=pass], #serverForm [name=server]').forEach(el => {
+      el.addEventListener('input', () => markDirty(el.name))
+    });
     $('cameraDown').onclick = e => {
       $('camera').value = Math.max(1, (+$('camera').value || 1) - 1);
+      refreshTaDevices();
       preview(e.currentTarget)
     };
     $('cameraUp').onclick = e => {
-      $('camera').value = Math.min(9, (+$('camera').value || 1) + 1);
+      $('camera').value = Math.min(cameraMax(), (+$('camera').value || 1) + 1);
+      refreshTaDevices();
       preview(e.currentTarget)
     };
+    $('taDevices').onchange = e => {
+      const n = +e.target.value;
+      if (n >= 1) {
+        if (n > 10) { $('advancedCameraCheck').checked = true; syncCameraFlags() }
+        $('camera').value = Math.min(cameraMax(), n);
+        preview()
+      }
+    };
+    $('hideCameraNumberCheck').onchange = () => { syncCameraFlags(); preview() };
+    $('advancedCameraCheck').onchange = () => { syncCameraFlags(); preview() };
     $('rotateLeft').onclick = e => {
+      e.preventDefault();
       $('rotation').value = (+$('rotation').value + 3) % 4;
       preview(e.currentTarget)
     };
     $('rotateRight').onclick = e => {
+      e.preventDefault();
       $('rotation').value = (+$('rotation').value + 1) % 4;
       preview(e.currentTarget)
     };
-    $('toggleScreenSwap').onclick = () => {
+    $('toggleScreenSwap').onclick = e => {
+      e.preventDefault();
       $('screenSwap').value = $('screenSwap').value === '1' ? '0' : '1';
       updateScreenSwapButton();
       preview()
     };
     $('resetRotation').onclick = async e => {
+      e.preventDefault();
       let b = e.currentTarget;
-      $('rotation').value = 0;
+      clearTimeout(previewTimer);
+      previewPending = false;
       b.disabled = true;
       feedback(b, tr('saving'), 0);
       try {
-        let r = await fetch('/reset-rotation', {
-          method: 'POST'
-        });
+        // Let any in-flight preview finish first so it cannot overwrite the reset.
+        for (let i = 0; i < 75 && previewBusy; i++) await new Promise(r => setTimeout(r, 40));
+        previewPending = false;
+        $('rotation').value = 0;
+        $('screenSwap').value = '0';
+        updateScreenSwapButton();
+        let r = await fetch('/reset-rotation', { method: 'POST' });
         if (!r.ok) throw 0;
         feedback(b, tr('saved'))
       } catch (x) {
@@ -1059,16 +925,16 @@
     };
     $('displayForm').onsubmit = e => {
       e.preventDefault();
+      syncCameraFlags();
       send('/save-display', e.target, e.submitter)
     };
     $('finish').onclick = async e => {
+      e.preventDefault();
       let b = e.currentTarget;
       b.disabled = true;
       feedback(b, tr('finishing'), 0);
       try {
-        let r = await fetch('/finish-configuration', {
-          method: 'POST'
-        });
+        let r = await fetch('/finish-configuration', { method: 'POST' });
         if (!r.ok) throw 0;
         let d = await r.json();
         feedback(b, d.stationConnected ? tr('finishStation').replace('{ip}', d.stationIp) : tr('finishNoStation'), 5000)
@@ -1080,25 +946,150 @@
     };
 
     const updateBrightnessOutputs = () => {
-      $('textBrightnessValue').textContent = $('textBrightness').value + '%';
-      $('backgroundBrightnessValue').textContent = $('backgroundBrightness').value + '%'
+      const t = $('textBrightness'),
+        b = $('backgroundBrightness');
+      $('textBrightnessValue').textContent = t.value + '%';
+      $('backgroundBrightnessValue').textContent = b.value + '%';
+      $('textBrightPill').style.setProperty('--v', t.value);
+      $('bgBrightPill').style.setProperty('--v', b.value)
     };
+
+    const bindBrightPill = wrap => {
+      const input = wrap.querySelector('input[type=range]');
+      let dragging = false;
+      const setFromY = y => {
+        const r = wrap.getBoundingClientRect(),
+          t = Math.min(1, Math.max(0, 1 - (y - r.top) / r.height)),
+          v = Math.round(t * 99) + 1;
+        if (+input.value !== v) {
+          input.value = v;
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+      };
+      wrap.addEventListener('pointerdown', e => {
+        dragging = true;
+        wrap.setPointerCapture(e.pointerId);
+        setFromY(e.clientY)
+      });
+      wrap.addEventListener('pointermove', e => {
+        if (dragging) setFromY(e.clientY)
+      });
+      const end = () => { dragging = false };
+      wrap.addEventListener('pointerup', end);
+      wrap.addEventListener('pointercancel', end);
+      wrap.addEventListener('keydown', e => {
+        let v = +input.value;
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') v += 5;
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') v -= 5;
+        else return;
+        e.preventDefault();
+        input.value = Math.min(100, Math.max(1, v));
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      });
+      wrap.tabIndex = 0
+    };
+    bindBrightPill($('textBrightPill'));
+    bindBrightPill($('bgBrightPill'));
+
     $('displayForm').oninput = e => {
       if (e.target.id === 'textBrightness' || e.target.id === 'backgroundBrightness') {
         updateBrightnessOutputs();
         clearTimeout(previewTimer);
         previewTimer = setTimeout(() => preview(), 120)
-      } else if (e.target.id === 'camera') preview()
+      } else if (e.target.id === 'camera') {
+        syncCameraBounds();
+        refreshTaDevices();
+        preview()
+      }
     };
+    const setOtaProgress = (el, pct) => {
+      if (!el) return;
+      el.classList.add('on');
+      el.setAttribute('aria-hidden', 'false');
+      const bar = el.querySelector('span');
+      if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%'
+    };
+    const clearOtaProgress = el => {
+      if (!el) return;
+      el.classList.remove('on');
+      el.setAttribute('aria-hidden', 'true');
+      const bar = el.querySelector('span');
+      if (bar) bar.style.width = '0%'
+    };
+    const uploadOta = (url, fileInput, button, progressEl) => {
+      const file = fileInput && fileInput.files && fileInput.files[0];
+      if (!file) {
+        feedback(button, tr('firmwarePickFile'));
+        return
+      }
+      if (!confirm(tr('firmwareConfirm'))) return;
+      const fd = new FormData();
+      fd.append('update', file, file.name);
+      button.disabled = true;
+      feedback(button, tr('firmwareUploading'), 0);
+      setOtaProgress(progressEl, 0);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable) setOtaProgress(progressEl, (e.loaded / e.total) * 100)
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          setOtaProgress(progressEl, 100);
+          feedback(button, tr('firmwareRebooting'), 0)
+        } else {
+          feedback(button, xhr.responseText || tr('failed'));
+          button.disabled = false;
+          clearOtaProgress(progressEl)
+        }
+      };
+      xhr.onerror = () => {
+        feedback(button, tr('failed'));
+        button.disabled = false;
+        clearOtaProgress(progressEl)
+      };
+      xhr.send(fd)
+    };
+    $('otaFirmwareBtn').onclick = e => {
+      e.preventDefault();
+      uploadOta('/ota/firmware', $('otaFirmwareFile'), e.currentTarget, $('otaFirmwareProgress'))
+    };
+    $('otaFsBtn').onclick = e => {
+      e.preventDefault();
+      uploadOta('/ota/filesystem', $('otaFsFile'), e.currentTarget, $('otaFsProgress'))
+    };
+
+    async function refreshOtaStatus() {
+      try {
+        let r = await fetch('/ota/status', { cache: 'no-store' });
+        if (!r.ok) return;
+        let d = await r.json();
+        if (d && d.version) $('firmwareTileMeta').textContent = 'v' + d.version
+      } catch (e) {}
+    }
+
+    let resetAllArmed = false, resetAllArmTimer = 0;
     $('resetAll').onclick = async e => {
+      e.preventDefault();
+      e.stopPropagation();
       let b = e.currentTarget;
-      if (!confirm(tr('resetConfirm'))) return;
+      // Captive-portal browsers often block window.confirm(); use two-tap confirm.
+      if (!resetAllArmed) {
+        resetAllArmed = true;
+        feedback(b, tr('resetConfirm'), 0);
+        clearTimeout(resetAllArmTimer);
+        resetAllArmTimer = setTimeout(() => {
+          resetAllArmed = false;
+          resetButton(b)
+        }, 4000);
+        return
+      }
+      clearTimeout(resetAllArmTimer);
+      resetAllArmed = false;
       b.disabled = true;
       feedback(b, tr('resetting'), 0);
       try {
-        let r = await fetch('/reset-all-settings', {
-          method: 'POST'
-        });
+        let r = await fetch('/reset-all-settings', { method: 'POST' });
         if (!r.ok) throw 0;
         feedback(b, tr('resetRestart'), 0)
       } catch (x) {
@@ -1109,31 +1100,44 @@
 
     setInterval(async () => {
       try {
-        let r = await fetch('/display-state', {
-          cache: 'no-store'
-        });
+        let r = await fetch('/display-state', { cache: 'no-store' });
         if (!r.ok) return;
         let d = await r.json(),
+          max = d.advancedCamera ? 99 : 10,
           c = +d.camera;
-        if (document.activeElement !== $('camera') && c >= 1 && c <= 9 && +$('camera').value !== c) $('camera').value = c
+        if (!isEditing($('camera')) && c >= 1 && c <= max && +$('camera').value !== c) $('camera').value = c;
+        if (document.activeElement !== $('advancedCameraCheck') && document.activeElement !== $('hideCameraNumberCheck')) {
+          applyDisplayFlagsFromState(d)
+        }
+        if (typeof d.ssid === 'string' && !isEditing($('ssid'))) $('ssid').value = d.ssid;
+        if (typeof d.server === 'string') {
+          let s = document.querySelector('#serverForm [name=server]');
+          if (s && !isEditing(s)) s.value = d.server
+        }
+        if (d.rotation != null) $('rotation').value = +d.rotation;
+        if (d.screenSwap != null) {
+          $('screenSwap').value = d.screenSwap ? '1' : '0';
+          updateScreenSwapButton()
+        }
+        updateConnectivityTiles()
       } catch (e) {}
-    }, 1000);
+      refreshTaDevices()
+    }, 2000);
 
     async function loadPortalState() {
       try {
-        let r = await fetch('/display-state', {
-          cache: 'no-store'
-        });
+        let r = await fetch('/display-state', { cache: 'no-store' });
         if (!r.ok) return;
         let d = await r.json();
-        if (typeof d.ssid === 'string' && document.activeElement !== $('ssid')) $('ssid').value = d.ssid;
+        if (typeof d.ssid === 'string' && !isEditing($('ssid'))) $('ssid').value = d.ssid;
         if (typeof d.server === 'string') {
           let s = document.querySelector('#serverForm [name=server]');
-          if (s && document.activeElement !== s) s.value = d.server;
+          if (s && !isEditing(s)) s.value = d.server
         }
+        applyDisplayFlagsFromState(d);
         if (d.camera != null) {
-          let c = +d.camera;
-          if (c >= 1 && c <= 9 && document.activeElement !== $('camera')) $('camera').value = c
+          let max = cameraMax(), c = +d.camera;
+          if (c >= 1 && c <= max && !isEditing($('camera'))) $('camera').value = c
         }
         if (d.textBrightness != null && document.activeElement !== $('textBrightness')) $('textBrightness').value = +d.textBrightness;
         if (d.backgroundBrightness != null && document.activeElement !== $('backgroundBrightness')) $('backgroundBrightness').value = +d.backgroundBrightness;
@@ -1142,13 +1146,18 @@
         $('screenSwap').value = swapped ? '1' : '0';
         updateScreenSwapButton();
         updateBrightnessOutputs();
+        updateConnectivityTiles();
+        await refreshTaDevices()
       } catch (e) {}
     }
 
     updateBrightnessOutputs();
     updateScreenSwapButton();
+    syncCameraFlags();
     translate();
     loadPortalState();
+    refreshOtaStatus();
+
   </script>
 </body>
 </html>
