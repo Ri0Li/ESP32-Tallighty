@@ -351,53 +351,10 @@ input::placeholder { color: var(--muted); }
 .footer a:active { color: var(--accent); }
 .portal-nav { margin: 0; flex: 1; min-width: 0; }
 .portal-nav a { color: var(--accent); text-decoration: none; }
-.face-field-label {
-  display: block;
-  margin-bottom: calc(var(--u) * 1.2);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted);
-}
+/* Fill portal: same flip tiles as tally — only column count differs */
 .fill-faces-cc {
   grid-template-columns: 1fr 1fr;
   grid-template-rows: auto;
-  padding: 0;
-  gap: var(--gap);
-}
-.fill-faces-cc .tile {
-  aspect-ratio: auto;
-  min-height: var(--ctl);
-  padding: calc(var(--u) * 2) calc(var(--u) * 1.2);
-}
-.field-label {
-  display: block;
-  margin: 0 0 calc(var(--u) * 1.4);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--muted);
-}
-.fill-faces-cc {
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: auto;
-  padding: 0;
-  gap: var(--gap);
-}
-.fill-faces-cc .tile {
-  aspect-ratio: auto;
-  min-height: calc(var(--u) * 14);
-}
-.fill-colour {
-  width: 100%;
-  padding: var(--pad);
-  border-radius: var(--r-card);
-  margin-bottom: var(--gap);
-}
-.fill-colour h2 {
-  margin: 0 0 var(--gap);
-  padding-left: calc(var(--u) * 1.2);
-  font-size: calc(var(--u) * 3.8);
-  font-weight: 600;
-  letter-spacing: -.02em;
 }
 .colour-preview {
   display: flex;
