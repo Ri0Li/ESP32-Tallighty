@@ -185,6 +185,89 @@
           <input id="rotation" name="rotation" type="hidden" value="0">
           <input id="screenSwap" name="screen_swap" type="hidden" value="0">
         </form>
+
+        <form id="fillForm">
+          <section class="block glass" id="fillFacesBlock">
+            <h2 data-i="fillTitle">Fill light</h2>
+            <p class="hint" data-i="fillModeDeviceHint">Hold SET on the device for about 5 seconds to switch Fill light and Tally. This page does not switch mode.</p>
+            <p class="hint" data-i="fillFacesHint">Tap a side on or off. Brightness is shared.</p>
+            <input type="hidden" name="fill_faces" id="fillFaces" value="2">
+            <div class="fill-faces" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Lit faces">
+              <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
+                <span class="lbl" data-i="cameraFace">Operator</span>
+              </button>
+              <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
+                <span class="lbl" data-i="talentFace">Talent</span>
+              </button>
+            </div>
+            <label class="hsl-row">
+              <span class="hsl-meta"><span id="fillBrightLabel" data-i="fillBrightness">Brightness</span><output id="fillBrightnessValue">100%</output></span>
+              <input id="fillBrightness" name="fill_brightness" class="hsl-line" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightLabel">
+            </label>
+          </section>
+
+          <section class="block glass" id="fillModeSection">
+            <h2 data-i="fillMode">Mode</h2>
+            <div class="field">
+              <select id="fillMode" name="fill_mode" data-aria="fillMode" aria-label="Mode">
+                <option value="0" data-i="fillModeColour">Colour</option>
+                <option value="1" data-i="fillModeFx">FX</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="block glass" id="fillColourSection">
+            <h2 data-i="fillColour">Colour</h2>
+            <input type="hidden" name="fill_rgb_r" id="fillRgbR" value="255">
+            <input type="hidden" name="fill_rgb_g" id="fillRgbG" value="255">
+            <input type="hidden" name="fill_rgb_b" id="fillRgbB" value="255">
+            <div class="colour-preview">
+              <div id="fillColourSwatch" class="colour-swatch" role="img" data-aria="fillColourPreview" aria-label="Colour preview"></div>
+              <p class="colour-rgb" id="fillColourRgb" aria-live="polite">RGB 255 · 255 · 255</p>
+            </div>
+            <div class="mode-switch glass colour-space" role="group" data-aria="colourSpace" aria-label="Colour space">
+              <button type="button" class="mode-switch-btn on" id="colourSpaceHsl" data-i="colourSpaceHsl" aria-pressed="true">HSL</button>
+              <button type="button" class="mode-switch-btn" id="colourSpaceRgb" data-i="colourSpaceRgb" aria-pressed="false">RGB</button>
+            </div>
+            <div class="hsl-rows" id="hslRows">
+              <label class="hsl-row">
+                <span class="hsl-meta"><span id="fillHueLabel" data-i="fillHue">Hue</span><output id="fillHueValue">0°</output></span>
+                <input id="fillHue" class="hsl-line" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
+              </label>
+              <label class="hsl-row">
+                <span class="hsl-meta"><span id="fillSatLabel" data-i="fillSaturation">Saturation</span><output id="fillSatValue">0%</output></span>
+                <input id="fillSat" class="hsl-line" type="range" min="0" max="100" value="0" aria-labelledby="fillSatLabel">
+              </label>
+              <label class="hsl-row">
+                <span class="hsl-meta"><span id="fillLightLabel" data-i="fillLightness">Lightness</span><output id="fillLightValue">100%</output></span>
+                <input id="fillLight" class="hsl-line" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
+              </label>
+            </div>
+            <div class="hsl-rows" id="rgbRows" hidden>
+              <label class="hsl-row">
+                <span class="hsl-meta"><span id="fillRedLabel" data-i="fillRed">Red</span><output id="fillRedValue">255</output></span>
+                <input id="fillRed" class="hsl-line" type="range" min="0" max="255" value="255" aria-labelledby="fillRedLabel">
+              </label>
+              <label class="hsl-row">
+                <span class="hsl-meta"><span id="fillGreenLabel" data-i="fillGreen">Green</span><output id="fillGreenValue">255</output></span>
+                <input id="fillGreen" class="hsl-line" type="range" min="0" max="255" value="255" aria-labelledby="fillGreenLabel">
+              </label>
+              <label class="hsl-row">
+                <span class="hsl-meta"><span id="fillBlueLabel" data-i="fillBlue">Blue</span><output id="fillBlueValue">255</output></span>
+                <input id="fillBlue" class="hsl-line" type="range" min="0" max="255" value="255" aria-labelledby="fillBlueLabel">
+              </label>
+            </div>
+          </section>
+
+          <section class="block glass" id="fillFxSection" hidden>
+            <h2 data-i="fillFx">Effect</h2>
+            <div class="field"><select id="fillFx" name="fill_fx" data-aria="fillFx" aria-label="Effect"></select></div>
+            <label class="hsl-row">
+              <span class="hsl-meta"><span id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span><output id="fillFxSpeedValue">50%</output></span>
+              <input id="fillFxSpeed" name="fill_fx_speed" class="hsl-line" type="range" min="0" max="100" value="50" aria-labelledby="fillFxSpeedLabel">
+            </label>
+          </section>
+        </form>
       </div>
 
       <details class="block glass menu" id="summarySection">

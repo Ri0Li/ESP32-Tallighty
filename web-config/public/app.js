@@ -8,7 +8,7 @@ const I18N = {
     themeToggle: "Theme",
     aboutTitle: "About",
     aboutHint:
-      "Simulates the device setup portal in your browser: same sections and controls, backed by tallighty-config JSON. No firmware flashing, no ESP network calls.",
+      "Simulates the device setup portal in your browser: same sections and controls, including fill light, backed by tallighty-config JSON. No firmware flashing, no ESP network calls.",
     deviceHint:
       "To apply on hardware: captive portal <strong>Config → Upload</strong>, or scripts/flash-with-config.sh with the exported JSON.",
     configTitle: "Import / export",
@@ -75,6 +75,42 @@ const I18N = {
     notSet: "—",
     cameraDown: "Decrease camera number",
     cameraUp: "Increase camera number",
+    fillTitle: "Fill light",
+    fillModeDeviceHint:
+      "Hold SET on the device for about 5 seconds to switch Fill light and Tally. This page does not switch mode.",
+    fillFacesHint: "Tap a side on or off. Brightness is shared.",
+    fillFaces: "Lit faces",
+    fillFaceOperator: "Operator",
+    fillFaceTalent: "Talent",
+    fillFaceBoth: "Both",
+    fillFaceOff: "Off",
+    fillMode: "Mode",
+    fillModeColour: "Colour",
+    fillModeFx: "FX",
+    fillColour: "Colour",
+    fillHue: "Hue",
+    fillSaturation: "Saturation",
+    fillLightness: "Lightness",
+    fillColourPreview: "Colour preview",
+    colourSpace: "Colour space",
+    colourSpaceHsl: "HSL",
+    colourSpaceRgb: "RGB",
+    fillRed: "Red",
+    fillGreen: "Green",
+    fillBlue: "Blue",
+    fillBrightness: "Brightness",
+    fillFx: "Effect",
+    fillFxSpeed: "FX speed",
+    fillFxBreathe: "Breathe",
+    fillFxColourWash: "Colour wash",
+    fillFxStrobe: "Strobe",
+    fillFxPulse: "Pulse",
+    fillFxLightning: "Lightning",
+    fillFxFire: "Fire",
+    fillFxCandle: "Candle",
+    fillFxPaparazzi: "Paparazzi",
+    fillFxPolice: "Police",
+    fillFxAmbulance: "Ambulance",
   },
   zh: {
     title: "ESP32 Tallighty Setup",
@@ -82,7 +118,7 @@ const I18N = {
     themeToggle: "主題",
     aboutTitle: "說明",
     aboutHint:
-      "在瀏覽器模擬裝置設定 portal：相同版面與欄位，以 tallighty-config JSON 儲存。不燒錄韌體、不連線 ESP。",
+      "在瀏覽器模擬裝置設定 portal：相同版面與欄位（含補光燈），以 tallighty-config JSON 儲存。不燒錄韌體、不連線 ESP。",
     deviceHint:
       "套用至硬體：captive portal「<strong>設定檔 → 上傳</strong>」，或 scripts/flash-with-config.sh。",
     configTitle: "匯入／匯出",
@@ -148,8 +184,70 @@ const I18N = {
     notSet: "—",
     cameraDown: "減少機號",
     cameraUp: "增加機號",
+    fillTitle: "補光燈",
+    fillModeDeviceHint: "機身按住 SET 約 5 秒切換補光燈與 Tally。此頁不會切換模式。",
+    fillFacesHint: "撳選邊面。兩面共用亮度。",
+    fillFaces: "點亮",
+    fillFaceOperator: "操作員",
+    fillFaceTalent: "人才面",
+    fillFaceBoth: "兩面",
+    fillFaceOff: "關",
+    fillMode: "模式",
+    fillModeColour: "顏色",
+    fillModeFx: "效果",
+    fillColour: "顏色",
+    fillHue: "色調",
+    fillSaturation: "飽和度",
+    fillLightness: "明度",
+    fillColourPreview: "顏色預覽",
+    colourSpace: "色彩空間",
+    colourSpaceHsl: "HSL",
+    colourSpaceRgb: "RGB",
+    fillRed: "紅",
+    fillGreen: "綠",
+    fillBlue: "藍",
+    fillBrightness: "亮度",
+    fillFx: "效果",
+    fillFxSpeed: "效果速度",
+    fillFxBreathe: "呼吸",
+    fillFxColourWash: "幻彩",
+    fillFxStrobe: "頻閃",
+    fillFxPulse: "脈搏",
+    fillFxLightning: "閃電",
+    fillFxFire: "火焰",
+    fillFxCandle: "蠟燭",
+    fillFxPaparazzi: "狗仔閃光",
+    fillFxPolice: "警燈",
+    fillFxAmbulance: "救護",
   },
 };
+
+const FILL_FX_KEYS = [
+  "fillFxBreathe",
+  "fillFxColourWash",
+  "fillFxStrobe",
+  "fillFxPulse",
+  "fillFxLightning",
+  "fillFxFire",
+  "fillFxCandle",
+  "fillFxPaparazzi",
+  "fillFxPolice",
+  "fillFxAmbulance",
+];
+const FILL_PRESET_RGB = [
+  [255, 255, 255],
+  [255, 180, 80],
+  [255, 0, 0],
+  [255, 96, 0],
+  [255, 220, 0],
+  [0, 255, 0],
+  [0, 220, 255],
+  [0, 64, 255],
+  [255, 0, 220],
+];
+const FILL_HSL_IDS = ["fillHue", "fillSat", "fillLight"];
+const FILL_RGB_IDS = ["fillRed", "fillGreen", "fillBlue"];
+let colourSpace = "hsl";
 
 /** @type {object | null} */
 let currentConfig = null;
@@ -173,7 +271,11 @@ function applyI18n() {
   document.documentElement.lang = $("language")?.value === "zh" ? "zh-Hant" : "en";
   document.querySelectorAll("[data-i]").forEach((el) => {
     const key = el.getAttribute("data-i");
-    if (!key || el.tagName === "OPTION") return;
+    if (!key) return;
+    if (el.tagName === "OPTION") {
+      el.textContent = tr(key);
+      return;
+    }
     const text = tr(key);
     if (el.tagName === "BUTTON" && !el.querySelector(".btn-label")) {
       el.textContent = text;
@@ -192,6 +294,7 @@ function applyI18n() {
     el.setAttribute("title", t);
   });
   document.title = tr("title");
+  populateFillSelects();
   renderSummary();
 }
 
@@ -216,13 +319,49 @@ function defaultConfig() {
       talentFillAssist: false,
     },
     fill: {
-      brightness: 50,
+      brightness: 100,
       faces: 2,
       mode: 0,
       colour: 0,
+      rgb: { r: 255, g: 255, b: 255 },
       fx: 0,
+      fxSpeed: 50,
     },
   };
+}
+
+function clampInt(value, min, max, fallback) {
+  if (value == null || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function modIndex(value, count, fallback) {
+  if (value == null || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return ((Math.trunc(n) % count) + count) % count;
+}
+
+function ensureFill(fill) {
+  fill.brightness = clampInt(fill.brightness, 0, 100, 100);
+  fill.faces = clampInt(fill.faces, 0, 3, 2);
+  fill.mode = Number(fill.mode) === 1 ? 1 : 0;
+  fill.colour = modIndex(fill.colour, FILL_PRESET_RGB.length, 0);
+  fill.fx = modIndex(fill.fx, FILL_FX_KEYS.length, 0);
+  fill.fxSpeed = clampInt(fill.fxSpeed, 0, 100, 50);
+  const preset = FILL_PRESET_RGB[fill.colour];
+  if (!fill.rgb || typeof fill.rgb !== "object") {
+    fill.rgb = { r: preset[0], g: preset[1], b: preset[2] };
+  } else {
+    fill.rgb = {
+      r: clampInt(fill.rgb.r, 0, 255, 255),
+      g: clampInt(fill.rgb.g, 0, 255, 255),
+      b: clampInt(fill.rgb.b, 0, 255, 255),
+    };
+  }
+  return fill;
 }
 
 function normalizeConfig(cfg) {
@@ -233,7 +372,7 @@ function normalizeConfig(cfg) {
   cfg.hotspot = cfg.hotspot && typeof cfg.hotspot === "object" ? cfg.hotspot : {};
   cfg.server = cfg.server && typeof cfg.server === "object" ? cfg.server : {};
   cfg.display = cfg.display && typeof cfg.display === "object" ? cfg.display : {};
-  cfg.fill = cfg.fill && typeof cfg.fill === "object" ? cfg.fill : {};
+  cfg.fill = ensureFill(cfg.fill && typeof cfg.fill === "object" ? cfg.fill : {});
   delete cfg.apSuffix;
   return cfg;
 }
@@ -340,6 +479,193 @@ function updateBrightnessOutputs() {
   }
 }
 
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360;
+  s /= 100;
+  l /= 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = l - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function rgbToHsl(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (d > 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    switch (max) {
+      case r:
+        h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+        break;
+      case g:
+        h = ((b - r) / d + 2) * 60;
+        break;
+      default:
+        h = ((r - g) / d + 4) * 60;
+        break;
+    }
+  }
+  return [Math.round(h), Math.round(s * 100), Math.round(l * 100)];
+}
+
+function faceMaskFromToggles(opOn, talOn) {
+  if (opOn && talOn) return 2;
+  if (opOn) return 0;
+  if (talOn) return 1;
+  return 3;
+}
+
+function togglesFromFaceMask(mask) {
+  switch (+mask) {
+    case 0:
+      return { op: true, tal: false };
+    case 1:
+      return { op: false, tal: true };
+    case 3:
+      return { op: false, tal: false };
+    default:
+      return { op: true, tal: true };
+  }
+}
+
+function syncFillFaceToggles() {
+  const { op, tal } = togglesFromFaceMask($("fillFaces").value);
+  const opBtn = $("fillFaceOp");
+  const talBtn = $("fillFaceTalentBtn");
+  opBtn.classList.toggle("on", op);
+  talBtn.classList.toggle("on", tal);
+  opBtn.setAttribute("aria-pressed", op ? "true" : "false");
+  talBtn.setAttribute("aria-pressed", tal ? "true" : "false");
+}
+
+function syncFillModeUi() {
+  const fx = $("fillMode").value === "1";
+  $("fillColourSection").hidden = fx;
+  $("fillFxSection").hidden = !fx;
+  // Colour mode only hides FX. Disabled fields would be omitted from a device
+  // POST, and the firmware rejects a fill save without fill_fx and fill_fx_speed.
+}
+
+function syncColourSpaceUi() {
+  const rgb = colourSpace === "rgb";
+  $("hslRows").hidden = rgb;
+  $("rgbRows").hidden = !rgb;
+  $("colourSpaceHsl").classList.toggle("on", !rgb);
+  $("colourSpaceRgb").classList.toggle("on", rgb);
+  $("colourSpaceHsl").setAttribute("aria-pressed", rgb ? "false" : "true");
+  $("colourSpaceRgb").setAttribute("aria-pressed", rgb ? "true" : "false");
+}
+
+function renderColourSwatch(r, g, b, h, s, l) {
+  $("fillColourSwatch").style.background = `rgb(${r}, ${g}, ${b})`;
+  $("fillColourRgb").textContent = `RGB ${r} · ${g} · ${b}`;
+  $("fillHueValue").textContent = `${h}°`;
+  $("fillSatValue").textContent = `${s}%`;
+  $("fillLightValue").textContent = `${l}%`;
+  $("fillRedValue").textContent = String(r);
+  $("fillGreenValue").textContent = String(g);
+  $("fillBlueValue").textContent = String(b);
+  $("fillSat").style.setProperty("--hsl-track", `linear-gradient(to right, hsl(${h}, 0%, ${l}%), hsl(${h}, 100%, ${l}%))`);
+  $("fillLight").style.setProperty("--hsl-track", `linear-gradient(to right, #000, hsl(${h}, ${s}%, 50%), #fff)`);
+  $("fillRed").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(0,${g},${b}), rgb(255,${g},${b}))`);
+  $("fillGreen").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(${r},0,${b}), rgb(${r},255,${b}))`);
+  $("fillBlue").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(${r},${g},0), rgb(${r},${g},255))`);
+}
+
+function paintFillColour(r, g, b) {
+  const [h, s, l] = rgbToHsl(r, g, b);
+  $("fillRgbR").value = r;
+  $("fillRgbG").value = g;
+  $("fillRgbB").value = b;
+  $("fillRed").value = r;
+  $("fillGreen").value = g;
+  $("fillBlue").value = b;
+  $("fillHue").value = h;
+  $("fillSat").value = s;
+  $("fillLight").value = l;
+  renderColourSwatch(r, g, b, h, s, l);
+}
+
+function updateColourUi() {
+  let h;
+  let s;
+  let l;
+  let r;
+  let g;
+  let b;
+  if (colourSpace === "rgb") {
+    r = +$("fillRed").value;
+    g = +$("fillGreen").value;
+    b = +$("fillBlue").value;
+    [h, s, l] = rgbToHsl(r, g, b);
+    $("fillHue").value = h;
+    $("fillSat").value = s;
+    $("fillLight").value = l;
+  } else {
+    h = +$("fillHue").value;
+    s = +$("fillSat").value;
+    l = +$("fillLight").value;
+    [r, g, b] = hslToRgb(h, s, l);
+    $("fillRed").value = r;
+    $("fillGreen").value = g;
+    $("fillBlue").value = b;
+  }
+  $("fillRgbR").value = r;
+  $("fillRgbG").value = g;
+  $("fillRgbB").value = b;
+  renderColourSwatch(r, g, b, h, s, l);
+}
+
+function updateFillOutputs() {
+  $("fillBrightnessValue").textContent = `${$("fillBrightness").value}%`;
+  $("fillFxSpeedValue").textContent = `${$("fillFxSpeed").value}%`;
+}
+
+function populateFillSelects() {
+  const fx = $("fillFx");
+  if (!fx) return;
+  const fv = fx.value || "0";
+  fx.replaceChildren();
+  FILL_FX_KEYS.forEach((key, i) => {
+    const option = document.createElement("option");
+    option.value = String(i);
+    option.dataset.i = key;
+    option.textContent = tr(key);
+    fx.appendChild(option);
+  });
+  fx.value = FILL_FX_KEYS[Number(fv)] ? fv : "0";
+}
+
+function fillFaceLabel(mask) {
+  switch (Number(mask)) {
+    case 0:
+      return tr("fillFaceOperator");
+    case 1:
+      return tr("fillFaceTalent");
+    case 3:
+      return tr("fillFaceOff");
+    default:
+      return tr("fillFaceBoth");
+  }
+}
+
 function configToForm() {
   formSyncPause++;
   const cfg = normalizeConfig(currentConfig);
@@ -362,6 +688,18 @@ function configToForm() {
   $("rotation").value = String(d.rotation ?? 0);
   $("screenSwap").value = d.screenSwap ? "1" : "0";
   updateScreenSwapButton();
+
+  const fill = cfg.fill;
+  $("fillBrightness").value = String(fill.brightness);
+  $("fillFaces").value = String(fill.faces);
+  syncFillFaceToggles();
+  $("fillMode").value = String(fill.mode);
+  $("fillFx").value = String(fill.fx);
+  $("fillFxSpeed").value = String(fill.fxSpeed);
+  paintFillColour(fill.rgb.r, fill.rgb.g, fill.rgb.b);
+  syncFillModeUi();
+  syncColourSpaceUi();
+  updateFillOutputs();
 
   updateBrightnessOutputs();
   updateConnectivityTiles();
@@ -390,6 +728,19 @@ function syncFormToConfig() {
   d.hideCameraNumber = $("hideCameraNumber").value === "1";
   d.advancedCamera = $("advancedCamera").value === "1";
 
+  const fill = cfg.fill;
+  fill.brightness = clampInt($("fillBrightness").value, 0, 100, 100);
+  fill.faces = clampInt($("fillFaces").value, 0, 3, 2);
+  fill.mode = $("fillMode").value === "1" ? 1 : 0;
+  fill.colour = modIndex(fill.colour, FILL_PRESET_RGB.length, 0);
+  fill.fx = clampInt($("fillFx").value, 0, FILL_FX_KEYS.length - 1, 0);
+  fill.fxSpeed = clampInt($("fillFxSpeed").value, 0, 100, 50);
+  fill.rgb = {
+    r: clampInt($("fillRgbR").value, 0, 255, 255),
+    g: clampInt($("fillRgbG").value, 0, 255, 255),
+    b: clampInt($("fillRgbB").value, 0, 255, 255),
+  };
+
   currentConfig = cfg;
   $("fileMeta").textContent = exportFilename(cfg);
   const err = validateConfig(cfg);
@@ -413,6 +764,9 @@ function renderSummary() {
   const wifi = currentConfig.wifi || {};
   const hotspot = currentConfig.hotspot || {};
   const server = currentConfig.server || {};
+  const fill = currentConfig.fill || {};
+  const rgb = fill.rgb || {};
+  const fxName = tr(FILL_FX_KEYS[Number(fill.fx)] || FILL_FX_KEYS[0]);
 
   const rows = [
     [tr("firmware"), currentConfig.firmware || tr("notSet")],
@@ -425,6 +779,12 @@ function renderSummary() {
     [tr("screenSwap"), boolLabel(!!d.screenSwap)],
     [tr("hideCam"), boolLabel(!!d.hideCameraNumber)],
     [tr("advancedCam"), boolLabel(!!d.advancedCamera)],
+    [tr("fillBrightness"), fill.brightness != null ? `${fill.brightness}%` : tr("notSet")],
+    [tr("fillFaces"), fill.faces != null ? fillFaceLabel(fill.faces) : tr("notSet")],
+    [tr("fillMode"), Number(fill.mode) === 1 ? tr("fillModeFx") : tr("fillModeColour")],
+    [tr("fillColour"), rgb.r != null ? `${rgb.r} · ${rgb.g} · ${rgb.b}` : tr("notSet")],
+    [tr("fillFx"), fxName],
+    [tr("fillFxSpeed"), fill.fxSpeed != null ? `${fill.fxSpeed}%` : tr("notSet")],
   ];
 
   for (const [label, value, secret] of rows) {
@@ -558,10 +918,22 @@ function initFormHandlers() {
   const onFormChange = () => syncFormToConfig();
 
   $("settingsPanel").addEventListener("input", (e) => {
-    if (e.target.matches('input[type="range"]')) updateBrightnessOutputs();
+    const id = e.target.id;
+    if (FILL_HSL_IDS.includes(id) || FILL_RGB_IDS.includes(id)) {
+      if (FILL_RGB_IDS.includes(id)) colourSpace = "rgb";
+      if (FILL_HSL_IDS.includes(id)) colourSpace = "hsl";
+      updateColourUi();
+    } else if (id === "fillBrightness" || id === "fillFxSpeed") {
+      updateFillOutputs();
+    } else if (e.target.matches('input[type="range"]')) {
+      updateBrightnessOutputs();
+    }
     onFormChange();
   });
-  $("settingsPanel").addEventListener("change", onFormChange);
+  $("settingsPanel").addEventListener("change", (e) => {
+    if (e.target.id === "fillMode") syncFillModeUi();
+    onFormChange();
+  });
 
   $("hideCameraNumberCheck").addEventListener("change", () => {
     syncCameraFlags();
@@ -602,6 +974,35 @@ function initFormHandlers() {
   });
 
   $("displayForm").addEventListener("submit", (e) => e.preventDefault());
+  $("fillForm").addEventListener("submit", (e) => e.preventDefault());
+
+  const toggleFillFace = (which) => {
+    const opBtn = $("fillFaceOp");
+    const talBtn = $("fillFaceTalentBtn");
+    const opOn = which === "op" ? !opBtn.classList.contains("on") : opBtn.classList.contains("on");
+    const talOn = which === "tal" ? !talBtn.classList.contains("on") : talBtn.classList.contains("on");
+    $("fillFaces").value = String(faceMaskFromToggles(opOn, talOn));
+    syncFillFaceToggles();
+    syncFormToConfig();
+  };
+  $("fillFaceOp").addEventListener("click", (e) => {
+    e.preventDefault();
+    toggleFillFace("op");
+  });
+  $("fillFaceTalentBtn").addEventListener("click", (e) => {
+    e.preventDefault();
+    toggleFillFace("tal");
+  });
+  $("colourSpaceHsl").addEventListener("click", (e) => {
+    e.preventDefault();
+    colourSpace = "hsl";
+    syncColourSpaceUi();
+  });
+  $("colourSpaceRgb").addEventListener("click", (e) => {
+    e.preventDefault();
+    colourSpace = "rgb";
+    syncColourSpaceUi();
+  });
 
   for (const id of ["camTextBrightPill", "camBgBrightPill", "talTextBrightPill", "talBgBrightPill"]) {
     bindBrightPill($(id));

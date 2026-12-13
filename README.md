@@ -180,7 +180,7 @@ The unit reboots after a successful update. OTA endpoints are open on the LAN (s
 
 #### Cloudflare config site (not a flasher)
 
-The [`web-config/`](web-config/) folder is a static site (same visual language as the captive portal) for working with exported JSON **only** — upload, summary, download, and browser-local storage. It does **not** flash firmware or host `.bin` files.
+The [`web-config/`](web-config/) folder is a static site (same visual language as the captive portal) for working with exported JSON **only** — edit Wi‑Fi, display, and fill-light settings, then summary and download. It does **not** flash firmware, host `.bin` files, or switch the device between Fill light and Tally (hold SET on the device for that).
 
 Workflow:
 

@@ -5,7 +5,7 @@ Static site that **simulates the captive portal** (`firmware/data/index.html`): 
 ## Primary flow
 
 1. **Import** `tallighty-config.json` (or a device export) via **Config → Export** on hardware, or pick **New config**.
-2. **Edit** Wi‑Fi, hotspot, server, and display (camera, brightness pills, rotation/flip) — same core controls as the **tally** captive portal. Fill-light is configured on the device **`/fill` portal** (not shown here); export/import JSON still round-trips `fill.*` silently for flash workflows.
+2. **Edit** Wi‑Fi, hotspot, server, display (camera, brightness pills, rotation/flip), and fill light (lit faces, brightness, colour or effect, FX speed). Export/import JSON round-trips `fill.brightness`, `fill.faces`, `fill.mode`, `fill.colour`, `fill.rgb`, `fill.fx`, and `fill.fxSpeed`. Colour mode still keeps effect, speed, and RGB in the file. Hold **SET** on the device to switch Fill light and Tally — this site has no mode switch.
 3. **Export JSON** as `tallighty-config.json`.
 
 Applying settings on hardware: captive portal **Config → Upload**, or `./scripts/flash-with-config.sh` with the exported file.
