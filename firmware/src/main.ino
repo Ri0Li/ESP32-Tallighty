@@ -291,34 +291,66 @@ uint32_t colorAtBrightness(Adafruit_NeoMatrix& matrix, uint8_t red, uint8_t gree
 }
 
 uint32_t textColor(Adafruit_NeoMatrix& matrix, uint8_t red, uint8_t green, uint8_t blue) {
-  return colorAtBrightness(matrix, red, green, blue, effectiveTextBrightnessPercent());
+  return colorAtBrightness(matrix, red, green, blue, effectiveTextBrightnessPercent(matrix));
+}
+
+void constrainFaceBrightness() {
+  camTextBrightnessPercent = constrain(camTextBrightnessPercent, 0, 100);
+  camBgBrightnessPercent = constrain(camBgBrightnessPercent, 0, 100);
+  talTextBrightnessPercent = constrain(talTextBrightnessPercent, 0, 100);
+  talBgBrightnessPercent = constrain(talBgBrightnessPercent, 0, 100);
+}
+
+void syncCommittedBrightness() {
+  committedCamTextBrightnessPercent = camTextBrightnessPercent;
+  committedCamBgBrightnessPercent = camBgBrightnessPercent;
+  committedTalTextBrightnessPercent = talTextBrightnessPercent;
+  committedTalBgBrightnessPercent = talBgBrightnessPercent;
 }
 
 void applyDisplaySettings() {
-  textBrightnessPercent = constrain(textBrightnessPercent, 1, 100);
-  backgroundBrightnessPercent = constrain(backgroundBrightnessPercent, 1, 100);
+  constrainFaceBrightness();
   cameraRotation = constrain(cameraRotation, 0, 3);
-  const uint8_t matrixBrightness = (panelBrightnessPercent() * 255 + 50) / 100;
-  matrixCamera.setBrightness(matrixBrightness);
-  matrixTalent.setBrightness(matrixBrightness);
+  uint8_t camPanel = panelBrightnessPercent(matrixCamera);
+  uint8_t talPanel = panelBrightnessPercent(matrixTalent);
+  if (talentFillAssist) {
+    // Talent fill uses tal_bg; ensure the physical matrix that shows Talent
+    // has enough NeoPixel headroom when screens are flipped.
+    const uint8_t fillPanel = effectiveBrightnessPercent(talBgBrightnessPercent);
+    if (screensSwapped) camPanel = max(camPanel, fillPanel);
+    else talPanel = max(talPanel, fillPanel);
+  }
+  matrixCamera.setBrightness((camPanel * 255 + 50) / 100);
+  matrixTalent.setBrightness((talPanel * 255 + 50) / 100);
   // Camera +r, talent -r: same physical bottom when rotation changes.
   const int r = cameraRotation;
   matrixCamera.setRotation((MATRIX_NATIVE_ROTATION + r) % 4);
   matrixTalent.setRotation((MATRIX_NATIVE_ROTATION - r + 4) % 4);
 }
 
-uint8_t tallyBackgroundComponent(uint8_t component) {
-  const uint8_t panelPercent = panelBrightnessPercent();
-  return (static_cast<uint16_t>(component) * effectiveBackgroundBrightnessPercent() +
-          panelPercent / 2) / panelPercent;
+uint32_t talentAssistFillColor(Adafruit_NeoMatrix& matrix) {
+  const uint8_t pct = effectiveBrightnessPercent(talBgBrightnessPercent);
+  if (pct == 0) return matrix.Color(0, 0, 0);
+  const uint8_t panelPercent = max(panelBrightnessPercent(matrix), pct);
+  const uint8_t component =
+      static_cast<uint8_t>((static_cast<uint16_t>(255) * pct + panelPercent / 2) / panelPercent);
+  return matrix.Color(component, component, component);
+}
+
+uint8_t tallyBackgroundComponent(const Adafruit_NeoMatrix& matrix, uint8_t component) {
+  const uint8_t bgPercent = effectiveBackgroundBrightnessPercent(matrix);
+  if (bgPercent == 0) return 0;
+  const uint8_t panelPercent = panelBrightnessPercent(matrix);
+  if (panelPercent == 0) return 0;
+  return (static_cast<uint16_t>(component) * bgPercent + panelPercent / 2) / panelPercent;
 }
 
 uint32_t selectedTallyColor(Adafruit_NeoMatrix& matrix) {
   if (isProgram) {
-    return matrix.Color(tallyBackgroundComponent(255), 0, 0);
+    return matrix.Color(tallyBackgroundComponent(matrix, 255), 0, 0);
   }
   if (isPreview) {
-    return matrix.Color(0, tallyBackgroundComponent(255), 0);
+    return matrix.Color(0, tallyBackgroundComponent(matrix, 255), 0);
   }
   return matrix.Color(0, 0, 0);
 }
@@ -486,11 +518,31 @@ void renderTallyPanels(bool frontAsMenu) {
                                  ? textColor(*frontDisplay, 0, 255, 0)
                                  : textColor(*frontDisplay, 96, 208, 255);
     drawSwapIconAt(frontX, iconColor);
+    if (talentFillAssist) {
+      backDisplay->fillRect(backLocalX, 0, 8, 8, talentAssistFillColor(*backDisplay));
+    } else {
+      backDisplay->fillRect(backLocalX, 0, 8, 8, selectedTallyColor(*backDisplay));
+      if (!shouldHideCameraDigit()) {
+        drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
+      }
+    }
     return;
   }
+
+  // Operator face (offset 0): always tally when in tally mode.
   frontDisplay->fillRect(frontLocalX, 0, 8, 8, selectedTallyColor(*frontDisplay));
   if (!shouldHideCameraDigit()) {
     drawCameraDigit(frontX, targetCameraNum, textColor(*frontDisplay, 255, 255, 255));
+  }
+
+  // Talent face (offset 8): optional white fill assist, else same tally.
+  if (talentFillAssist) {
+    backDisplay->fillRect(backLocalX, 0, 8, 8, talentAssistFillColor(*backDisplay));
+  } else {
+    backDisplay->fillRect(backLocalX, 0, 8, 8, selectedTallyColor(*backDisplay));
+    if (!shouldHideCameraDigit()) {
+      drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
+    }
   }
 }
 
@@ -1372,10 +1424,11 @@ void initNetworkSubsystem() {
   if (preferences.isKey("rot_left")) preferences.remove("rot_left");
   if (preferences.isKey("rot_right")) preferences.remove("rot_right");
   if (preferences.isKey("flip")) preferences.remove("flip");
-  pendingTextBrightness = textBrightnessPercent;
-  pendingBgBrightness = backgroundBrightnessPercent;
+  syncCommittedBrightness();
   preferences.end();
+  loadFillLightSettings();
   applyDisplaySettings();
+  tryImportConfigFromLittleFs();
   Serial.printf("[boot] cfg ssid=%s server=%s cam=%d\n",
                 wifi_ssid.length() ? wifi_ssid.c_str() : "(none)",
                 ta_server_ip.length() ? ta_server_ip.c_str() : "(none)",
@@ -1401,6 +1454,7 @@ void initNetworkSubsystem() {
 }
 
 void maintainNetworkConnections() {
+  if (fillLightActive) return;
   if (wifi_ssid.length() > 0) {
     if (wifiPhase == WIFI_CONNECTING) {
       pollWiFiConnect();
@@ -1487,23 +1541,46 @@ bool boundedIntegerArg(const char* name, int minimum, int maximum, int& result) 
   return result >= minimum && result <= maximum;
 }
 
-bool loadDisplayArguments(int& camera, int& textBrightness, int& backgroundBrightness,
+bool loadFaceBrightnessFromForm(int& camText, int& camBg, int& talText, int& talBg) {
+  if (server.hasArg("cam_text_brightness")) {
+    return boundedIntegerArg("cam_text_brightness", 0, 100, camText) &&
+           boundedIntegerArg("cam_bg_brightness", 0, 100, camBg) &&
+           boundedIntegerArg("tal_text_brightness", 0, 100, talText) &&
+           boundedIntegerArg("tal_bg_brightness", 0, 100, talBg);
+  }
+  int legacyText = 0;
+  int legacyBg = 0;
+  if (!boundedIntegerArg("text_brightness", 0, 100, legacyText) ||
+      !boundedIntegerArg("background_brightness", 0, 100, legacyBg)) {
+    return false;
+  }
+  camText = talText = legacyText;
+  camBg = talBg = legacyBg;
+  return true;
+}
+
+bool loadDisplayArguments(int& camera, int& camText, int& camBg, int& talText, int& talBg,
                           int& newCameraRotation, bool& newScreensSwapped,
-                          bool& newHideCameraNumber, bool& newAdvancedCamera) {
+                          bool& newHideCameraNumber, bool& newAdvancedCamera,
+                          bool& newTalentFillAssist) {
   int advArg = advancedCamera ? 1 : 0;
   int hideArg = hideCameraNumber ? 1 : 0;
+  int talFillArg = talentFillAssist ? 1 : 0;
   if (server.hasArg("advanced_camera")) {
     if (!boundedIntegerArg("advanced_camera", 0, 1, advArg)) return false;
   }
   if (server.hasArg("hide_camera_number")) {
     if (!boundedIntegerArg("hide_camera_number", 0, 1, hideArg)) return false;
   }
+  if (server.hasArg("talent_fill")) {
+    if (!boundedIntegerArg("talent_fill", 0, 1, talFillArg)) return false;
+  }
   newAdvancedCamera = advArg != 0;
   newHideCameraNumber = newAdvancedCamera || hideArg != 0;
+  newTalentFillAssist = talFillArg != 0;
   const int camMax = newAdvancedCamera ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
   if (!boundedIntegerArg("camera", CAMERA_NUM_MIN, camMax, camera) ||
-      !boundedIntegerArg("text_brightness", 1, 100, textBrightness) ||
-      !boundedIntegerArg("background_brightness", 1, 100, backgroundBrightness) ||
+      !loadFaceBrightnessFromForm(camText, camBg, talText, talBg) ||
       !boundedIntegerArg("rotation", 0, 3, newCameraRotation)) return false;
   int swapArg = 0;
   if (server.hasArg("screen_swap")) {
@@ -1515,34 +1592,53 @@ bool loadDisplayArguments(int& camera, int& textBrightness, int& backgroundBrigh
   return true;
 }
 
-void applyDisplayArguments(int textBrightness, int backgroundBrightness, int newCameraRotation,
+void applyDisplayArguments(int camText, int camBg, int talText, int talBg, int newCameraRotation,
                            bool newScreensSwapped, bool newHideCameraNumber,
-                           bool newAdvancedCamera) {
-  textBrightnessPercent = textBrightness;
-  backgroundBrightnessPercent = backgroundBrightness;
+                           bool newAdvancedCamera, bool newTalentFillAssist) {
+  camTextBrightnessPercent = camText;
+  camBgBrightnessPercent = camBg;
+  talTextBrightnessPercent = talText;
+  talBgBrightnessPercent = talBg;
   cameraRotation = newCameraRotation;
   const bool swapChanged = screensSwapped != newScreensSwapped;
   screensSwapped = newScreensSwapped;
   advancedCamera = newAdvancedCamera;
   hideCameraNumber = newAdvancedCamera ? true : newHideCameraNumber;
+  talentFillAssist = newTalentFillAssist;
   applyDisplaySettings();
   if (swapChanged) {
-    // Same on-device cue as short SET: cyan = normal, green = swapped.
+    // Same on-device cue as double-click SET: cyan = normal, green = swapped.
     opSwapFeedbackUntilMs = millis() + OP_SWAP_FEEDBACK_MS;
   }
   refreshSelectedCameraTally("portal");
 }
 
 void previewDisplaySettings() {
-  int camera, textBrightness, backgroundBrightness, newCameraRotation;
-  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
-  if (!loadDisplayArguments(camera, textBrightness, backgroundBrightness, newCameraRotation,
-                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
+  int camera, camText, camBg, talText, talBg, newCameraRotation;
+  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera, newTalentFillAssist;
+  if (!loadDisplayArguments(camera, camText, camBg, talText, talBg, newCameraRotation,
+                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera,
+                            newTalentFillAssist)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
-  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped,
-                        newHideCameraNumber, newAdvancedCamera);
+  bool brightnessPreview = false;
+  if (server.hasArg("brightness_preview")) {
+    int previewArg = 0;
+    if (!boundedIntegerArg("brightness_preview", 0, 1, previewArg)) {
+      server.send(400, "text/plain", "Invalid display settings.");
+      return;
+    }
+    brightnessPreview = previewArg != 0;
+  }
+  if (!brightnessPreview) {
+    camText = committedCamTextBrightnessPercent;
+    camBg = committedCamBgBrightnessPercent;
+    talText = committedTalTextBrightnessPercent;
+    talBg = committedTalBgBrightnessPercent;
+  }
+  applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
+                        newHideCameraNumber, newAdvancedCamera, newTalentFillAssist);
   const int previousCamera = targetCameraNum;
   const int nextCamera = constrain(camera, CAMERA_NUM_MIN, cameraMax());
   targetCameraNum = pendingCameraNum = nextCamera;
@@ -1566,17 +1662,19 @@ void previewDisplaySettings() {
 }
 
 void saveDisplaySettings() {
-  int camera, textBrightness, backgroundBrightness, newCameraRotation;
-  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
-  if (!loadDisplayArguments(camera, textBrightness, backgroundBrightness, newCameraRotation,
-                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
+  int camera, camText, camBg, talText, talBg, newCameraRotation;
+  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera, newTalentFillAssist;
+  if (!loadDisplayArguments(camera, camText, camBg, talText, talBg, newCameraRotation,
+                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera,
+                            newTalentFillAssist)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
-  applyDisplayArguments(textBrightness, backgroundBrightness, newCameraRotation, newScreensSwapped,
-                        newHideCameraNumber, newAdvancedCamera);
+  applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
+                        newHideCameraNumber, newAdvancedCamera, newTalentFillAssist);
   applyLocalCameraSelection(camera, "portal");
   persistDisplaySettings();
+  syncCommittedBrightness();
   server.send(200, "text/plain", "Display settings saved.");
 }
 
@@ -2252,6 +2350,8 @@ void startConfigWebServer() {
     server.on("/save-server", HTTP_POST, saveServerSettings);
     server.on("/finish-configuration", HTTP_POST, finishConfiguration);
     server.on("/reset-all-settings", HTTP_POST, resetAllSettings);
+    server.on("/config/export", HTTP_GET, handleConfigExport);
+    server.on("/config/import", HTTP_POST, handleConfigImport);
     server.on("/ota/status", HTTP_GET, handleOtaStatus);
     server.on("/ota/firmware", HTTP_POST, handleOtaFirmwareFinish, handleOtaFirmwareUpload);
     server.on("/ota/filesystem", HTTP_POST, handleOtaFilesystemFinish, handleOtaFilesystemUpload);
@@ -2272,6 +2372,7 @@ void startConfigWebServer() {
 }
 
 void maintainCaptivePortal() {
+  if (fillLightActive) return;
   if (captivePortalActive) {
     dnsServer.processNextRequest();
   }

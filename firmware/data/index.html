@@ -225,10 +225,77 @@ input::placeholder { color: var(--muted); }
 .switches input:checked { background: var(--accent); }
 .switches input:checked::after { left: calc(var(--u) * 5.1); }
 .switches label:has(input:disabled) { opacity: .5; }
+.bright {
+  width: 100%;
+  padding: var(--pad);
+  border-radius: var(--r-card);
+  margin-bottom: var(--gap);
+}
+.bright-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+  padding-left: calc(var(--u) * 1.2);
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 600;
+  letter-spacing: -.02em;
+  color: var(--text);
+}
+.bright-test {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.2);
+  flex: 0 0 auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.bright-test input {
+  appearance: none; -webkit-appearance: none;
+  width: calc(var(--u) * 11); height: calc(var(--u) * 6.4); min-height: 0;
+  border: 0; border-radius: 999px; background: rgba(120,120,128,.45); position: relative; padding: 0; flex: 0 0 auto;
+}
+.bright-test input::after {
+  content: ""; position: absolute; top: calc(var(--u) * .5); left: calc(var(--u) * .5);
+  width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); border-radius: 50%; background: #fff;
+}
+.bright-test input:checked { background: var(--accent); }
+.bright-test input:checked::after { left: calc(var(--u) * 5.1); }
+.bright-faces {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  align-items: stretch;
+}
+.bright-faces .face-title {
+  margin: 0;
+  padding-left: calc(var(--u) * .6);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.25;
+}
+.face-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  align-items: stretch;
+  min-width: 0;
+}
+.face-pills .pill {
+  grid-row: auto;
+  width: 100%;
+  height: auto;
+  min-height: calc(var(--u) * 26);
+  min-width: 0;
+  aspect-ratio: 1 / 3.05;
+}
 .cc {
   display: grid;
   width: 100%;
-  grid-template-columns: 1.55fr 1.55fr 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   grid-template-rows: auto auto;
   gap: var(--gap);
   padding: var(--pad);
@@ -350,11 +417,11 @@ input::placeholder { color: var(--muted); }
       <section class="block glass" id="hotspotSection">
         <h2><span data-i="hotspotTitle">Hotspot</span><span class="meta" id="hotspotTileMeta">—</span></h2>
         <form id="hotspotForm">
-          <p class="hint" data-i="hotspotHint">Setup AP password (default 13051368). Must be 8–63 characters.</p>
+          <p class="hint" data-i="hotspotHint">Setup AP password (default = ts + the 6 digits in the hotspot SSID). Must be 8–63 characters.</p>
           <div class="row2">
             <div class="field">
               <label data-i="hotspotPassword">Password</label>
-              <input type="password" id="apPass" name="ap_pass" minlength="8" maxlength="63" required autocomplete="new-password" data-placeholder="hotspotPassExample" placeholder="13051368">
+              <input type="password" id="apPass" name="ap_pass" minlength="8" maxlength="63" required autocomplete="new-password" data-placeholder="hotspotPassExample" placeholder="e.g. ts123456">
             </div>
             <div class="field">
               <label>&nbsp;</label>
@@ -408,7 +475,12 @@ input::placeholder { color: var(--muted); }
               <span data-i="advancedCamera">Advanced 1–99</span>
               <input type="checkbox" id="advancedCameraCheck">
             </label>
+            <label>
+              <span data-i="talentFillAssist">Talent fill</span>
+              <input type="checkbox" id="talentFillAssistCheck">
+            </label>
           </div>
+          <p class="hint" data-i="talentFillAssistHint">Operator: tally · Talent: white fill</p>
         </section>
 
         <section class="cc glass" aria-label="Display">
@@ -420,20 +492,6 @@ input::placeholder { color: var(--muted); }
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.89,15.5L18.31,16.89C19.21,15.73 19.76,14.39 19.93,13H17.91C17.77,13.87 17.43,14.72 16.89,15.5M13,17.9V19.92C14.39,19.75 15.74,19.21 16.9,18.31L15.46,16.87C14.71,17.41 13.87,17.76 13,17.9M19.93,11C19.76,9.61 19.21,8.27 18.31,7.11L16.89,8.53C17.43,9.28 17.77,10.13 17.91,11M15.55,5.55L11,1V4.07C7.06,4.56 4,7.92 4,12C4,16.08 7.05,19.44 11,19.93V17.91C8.16,17.43 6,14.97 6,12C6,9.03 8.16,6.57 11,6.09V10L15.55,5.55Z"/></svg>
               <span class="lbl" data-i="rotateRight">Right</span>
             </button>
-            <div class="pill" id="textBrightPill" style="--v:5">
-              <div class="fill"></div>
-              <span class="cap" id="textBrightLabel" data-i="textBrightness">Aa</span>
-              <output id="textBrightnessValue">5%</output>
-              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
-              <input id="textBrightness" name="text_brightness" type="range" min="1" max="100" value="5" aria-labelledby="textBrightLabel">
-            </div>
-            <div class="pill" id="bgBrightPill" style="--v:5">
-              <div class="fill"></div>
-              <span class="cap" id="bgBrightLabel" data-i="backgroundBrightness">Bg</span>
-              <output id="backgroundBrightnessValue">5%</output>
-              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.55 19.09L4.96 20.5L6.76 18.71L5.34 17.29M12 6C8.69 6 6 8.69 6 12S8.69 18 12 18 18 15.31 18 12C18 8.68 15.31 6 12 6M20 13H23V11H20M17.24 18.71L19.04 20.5L20.45 19.09L18.66 17.29M20.45 5L19.04 3.6L17.24 5.39L18.66 6.81M13 1H11V4H13M6.76 5.39L4.96 3.6L3.55 5L5.34 6.81L6.76 5.39M1 13H4V11H1M13 20H11V23H13"/></svg></span>
-              <input id="backgroundBrightness" name="background_brightness" type="range" min="1" max="100" value="5" aria-labelledby="bgBrightLabel">
-            </div>
             <button type="button" class="tile" id="toggleScreenSwap" data-aria="swapScreens" aria-label="Flip">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z"/></svg>
               <span class="lbl btn-label" data-i="swapScreens">Flip</span>
@@ -442,6 +500,71 @@ input::placeholder { color: var(--muted); }
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
               <span class="lbl btn-label" data-i="resetRotation">Reset</span>
             </button>
+        </section>
+
+        <section class="bright glass" aria-label="Brightness">
+          <div class="bright-head">
+            <span data-i="brightnessTitle">Brightness</span>
+            <label class="bright-test">
+              <span data-i="brightnessTest">Test</span>
+              <input type="checkbox" id="brightnessTest" aria-labelledby="brightnessTestLabel">
+            </label>
+          </div>
+          <div class="bright-faces">
+            <p class="face-title" data-i="cameraFace">Operator</p>
+            <p class="face-title" data-i="talentFace">Talent</p>
+            <div class="face-pills">
+              <div class="pill" id="camTextBrightPill" style="--v:5">
+                <div class="fill"></div>
+                <span class="cap" id="camTextBrightLabel" data-i="textBrightness">Aa</span>
+                <output id="camTextBrightnessValue">5%</output>
+                <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
+                <input id="camTextBrightness" name="cam_text_brightness" type="range" min="0" max="100" value="5" aria-labelledby="camTextBrightLabel">
+              </div>
+              <div class="pill" id="camBgBrightPill" style="--v:5">
+                <div class="fill"></div>
+                <span class="cap" id="camBgBrightLabel" data-i="backgroundBrightness">Bg</span>
+                <output id="camBgBrightnessValue">5%</output>
+                <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10H15V22H3V10M7 6H19V18H17V8H7V6Z"/></svg></span>
+                <input id="camBgBrightness" name="cam_bg_brightness" type="range" min="0" max="100" value="5" aria-labelledby="camBgBrightLabel">
+              </div>
+            </div>
+            <div class="face-pills">
+              <div class="pill" id="talTextBrightPill" style="--v:5">
+                <div class="fill"></div>
+                <span class="cap" id="talTextBrightLabel" data-i="textBrightness">Aa</span>
+                <output id="talTextBrightnessValue">5%</output>
+                <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
+                <input id="talTextBrightness" name="tal_text_brightness" type="range" min="0" max="100" value="5" aria-labelledby="talTextBrightLabel">
+              </div>
+              <div class="pill" id="talBgBrightPill" style="--v:5">
+                <div class="fill"></div>
+                <span class="cap" id="talBgBrightLabel" data-i="backgroundBrightness">Bg</span>
+                <output id="talBgBrightnessValue">5%</output>
+                <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10H15V22H3V10M7 6H19V18H17V8H7V6Z"/></svg></span>
+                <input id="talBgBrightness" name="tal_bg_brightness" type="range" min="0" max="100" value="5" aria-labelledby="talBgBrightLabel">
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="block glass" id="configSection">
+          <h2 data-i="configTitle">Config</h2>
+          <p class="hint" data-i="configHint">Export or upload a JSON settings file (Wi‑Fi, hotspot, server, display, fill).</p>
+          <div class="ota-row">
+            <button type="button" id="configExportBtn" class="btn go" data-aria="configExport" aria-label="Export config">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
+              <span class="btn-label" data-i="configExport">Export</span>
+            </button>
+            <div class="field">
+              <label data-i="configFile">Config (.json)</label>
+              <input type="file" id="configImportFile" accept=".json,application/json">
+            </div>
+            <button type="button" id="configImportBtn" class="btn ok" data-aria="configImport" aria-label="Upload config">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z"/></svg>
+              <span class="btn-label" data-i="configImport">Upload</span>
+            </button>
+          </div>
         </section>
 
         <section class="block glass" id="firmwareSection">
@@ -474,17 +597,26 @@ input::placeholder { color: var(--muted); }
 
         <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
         <input id="advancedCamera" name="advanced_camera" type="hidden" value="0">
+        <input id="talentFillAssist" name="talent_fill" type="hidden" value="0">
         <input id="rotation" name="rotation" type="hidden" value="0">
         <input id="screenSwap" name="screen_swap" type="hidden" value="0">
 
         <details class="menu glass">
           <summary><span data-i="buttonsHelp">Manual</span></summary>
           <ul class="help">
-            <li data-i="helpHoldSet">SET 2s — menu</li>
-            <li data-i="helpShortSet">SET — flip</li>
+            <li data-i="helpShortSet">SET — hide number</li>
+            <li data-i="helpDoubleSet">SET×2 — flip</li>
+            <li data-i="helpHoldSet">SET×3 — hotspot</li>
+            <li data-i="helpFillHold">SET 5s — fill light on/off</li>
+            <li data-i="helpFillShortSet">Fill · SET — Operator / Talent / both</li>
+            <li data-i="helpFillDoubleSet">Fill · SET×2 — colour / FX</li>
+            <li data-i="helpFillUpDown">Fill · UP/DOWN — brightness</li>
+            <li data-i="helpFillDoubleUpDown">Fill · UP/DOWN×2 — colour or FX</li>
             <li data-i="helpSingleUpDown">UP/DOWN — cam ±1</li>
             <li data-i="helpDoubleUpDown">UP/DOWN×2 — rotate</li>
-            <li data-i="helpMenu">Menu — hotspot / brightness</li>
+            <li data-i="helpFactoryReset">UP+DOWN 3s — factory reset</li>
+            <li data-i="helpTalentFill">Portal — Talent fill (Operator tally + Talent white light)</li>
+            <li data-i="helpBrightness">Portal — brightness test toggles live LED preview</li>
           </ul>
         </details>
 
@@ -505,7 +637,7 @@ input::placeholder { color: var(--muted); }
       </form>
     </div>
     <footer class="footer">
-      <p><a href="https://www.instagram.com/rio.drp/" target="_blank" rel="noopener">Designed and built with ❤️ by Rio.</a></p>
+      <p><a href="https://link.rioli.app/tallighty" target="_blank" rel="noopener">Designed and built with ❤️ by Rio.</a></p>
     </footer>
   </div>
   <script>
@@ -531,9 +663,9 @@ input::placeholder { color: var(--muted); }
           serverExample: 'e.g. 192.168.1.100',
           saveWifi: 'Save',
           hotspotTitle: 'Hotspot',
-          hotspotHint: 'Setup AP password (default 13051368). Must be 8–63 characters.',
+          hotspotHint: 'Setup AP password (default = ts + the 6 digits in the hotspot SSID). Must be 8–63 characters.',
           hotspotPassword: 'Password',
-          hotspotPassExample: '13051368',
+          hotspotPassExample: 'e.g. ts123456',
           saveHotspot: 'Save',
           serverTitle: 'Server',
           serverHost: 'Host',
@@ -545,19 +677,33 @@ input::placeholder { color: var(--muted); }
           taDevicesHint: '',
           hideCameraNumber: 'Hide number',
           advancedCamera: 'Advanced 1–99',
+          talentFillAssist: 'Talent fill',
+          talentFillAssistHint: 'Operator: tally · Talent: white fill',
           textBrightness: 'Aa',
           backgroundBrightness: 'Bg',
+          brightnessTitle: 'Brightness',
+          brightnessTest: 'Test',
+          cameraFace: 'Operator',
+          talentFace: 'Talent',
           rotateLeft: 'Left',
           rotateRight: 'Right',
           resetRotation: 'Reset',
           swapScreens: 'Flip',
           saveDisplay: 'Save',
           buttonsHelp: 'Manual',
-          helpHoldSet: 'SET 2s — menu',
-          helpShortSet: 'SET — flip',
+          helpShortSet: 'SET — hide number',
+          helpDoubleSet: 'SET×2 — flip',
+          helpHoldSet: 'SET×3 — hotspot',
+          helpFillHold: 'SET 5s — fill light on/off',
+          helpFillShortSet: 'Fill · SET — Operator / Talent / both',
+          helpFillDoubleSet: 'Fill · SET×2 — colour / FX',
+          helpFillUpDown: 'Fill · UP/DOWN — brightness',
+          helpFillDoubleUpDown: 'Fill · UP/DOWN×2 — colour or FX',
           helpSingleUpDown: 'UP/DOWN — cam ±1',
           helpDoubleUpDown: 'UP/DOWN×2 — rotate',
-          helpMenu: 'Menu — hotspot / brightness',
+          helpFactoryReset: 'UP+DOWN 3s — factory reset',
+          helpTalentFill: 'Portal — Talent fill (Operator tally + Talent white light)',
+          helpBrightness: 'Portal — brightness test toggles live LED preview',
           actions: 'Actions',
           finish: 'Done',
           finishing: '…',
@@ -571,6 +717,14 @@ input::placeholder { color: var(--muted); }
           resetting: '…',
           resetRestart: 'Restarting…',
           notSet: '—',
+          configTitle: 'Config',
+          configHint: 'Export or upload a JSON settings file (Wi‑Fi, hotspot, server, display, fill).',
+          configExport: 'Export',
+          configImport: 'Upload',
+          configFile: 'Config (.json)',
+          configPickFile: 'Choose a .json',
+          configConfirm: 'Replace settings from this file?',
+          configImported: 'OK',
           firmwareTitle: 'Firmware',
           firmwareHint: 'Upload firmware.bin or littlefs.bin. Do not power off while updating.',
           firmwareApp: 'Firmware (.bin)',
@@ -602,9 +756,9 @@ input::placeholder { color: var(--muted); }
           serverExample: '例如 192.168.1.100',
           saveWifi: '儲存',
           hotspotTitle: '熱點',
-          hotspotHint: '設定熱點密碼（預設 13051368）。須為 8–63 字元。',
+          hotspotHint: '設定熱點密碼（預設＝ts + 熱點名稱末尾 6 位數字）。須為 8–63 字元。',
           hotspotPassword: '密碼',
-          hotspotPassExample: '13051368',
+          hotspotPassExample: '例如 ts123456',
           saveHotspot: '儲存',
           serverTitle: '伺服器',
           serverHost: '主機',
@@ -616,19 +770,33 @@ input::placeholder { color: var(--muted); }
           taDevicesHint: '',
           hideCameraNumber: '隱藏號碼',
           advancedCamera: '進階 1–99',
+          talentFillAssist: '人才補光',
+          talentFillAssistHint: '操作員：tally · 人才：白光補光',
           textBrightness: 'Aa',
           backgroundBrightness: '底',
+          brightnessTitle: '亮度',
+          brightnessTest: '試燈',
+          cameraFace: '操作員',
+          talentFace: '人才面',
           rotateLeft: '左',
           rotateRight: '右',
           resetRotation: '重設',
           swapScreens: '調轉',
           saveDisplay: '儲存',
           buttonsHelp: '說明書',
-          helpHoldSet: 'SET 2秒 — 選單',
-          helpShortSet: 'SET — 調轉',
+          helpShortSet: 'SET — 隱藏號碼',
+          helpDoubleSet: 'SET×2 — 調轉',
+          helpHoldSet: 'SET×3 — 熱點',
+          helpFillHold: 'SET 5秒 — 補光燈開關',
+          helpFillShortSet: '補光 · SET — 操作員 / 人才 / 兩面',
+          helpFillDoubleSet: '補光 · SET×2 — 顏色 / FX',
+          helpFillUpDown: '補光 · UP/DOWN — 亮度',
+          helpFillDoubleUpDown: '補光 · UP/DOWN×2 — 顏色或效果',
           helpSingleUpDown: 'UP/DOWN — 機號 ±1',
           helpDoubleUpDown: 'UP/DOWN×2 — 旋轉',
-          helpMenu: '選單 — 熱點／亮度',
+          helpFactoryReset: 'UP+DOWN 3秒 — 原廠重設',
+          helpTalentFill: '設定頁 — 人才補光（操作員 tally + 人才白光）',
+          helpBrightness: '設定頁 — 試燈開關即時預覽 LED 亮度',
           actions: '操作',
           finish: '完成',
           finishing: '…',
@@ -642,6 +810,14 @@ input::placeholder { color: var(--muted); }
           resetting: '…',
           resetRestart: '重啟中…',
           notSet: '—',
+          configTitle: '設定檔',
+          configHint: '匯出或上傳 JSON 設定（Wi‑Fi、熱點、伺服器、顯示、補光）。',
+          configExport: '匯出',
+          configImport: '上傳',
+          configFile: '設定檔 (.json)',
+          configPickFile: '請選擇 .json',
+          configConfirm: '用此檔覆寫設定？',
+          configImported: 'OK',
           firmwareTitle: '韌體',
           firmwareHint: '上傳 firmware.bin 或 littlefs.bin。更新時請勿斷電。',
           firmwareApp: '韌體 (.bin)',
@@ -790,14 +966,19 @@ input::placeholder { color: var(--muted); }
       }
     }
 
+    const brightnessIds = ['camTextBrightness', 'camBgBrightness', 'talTextBrightness', 'talBgBrightness'];
+    const brightnessTestOn = () => !!$('brightnessTest').checked;
+
     async function preview() {
       if (previewBusy) { previewPending = true; return }
       previewBusy = true;
       try {
+        const params = new URLSearchParams(new FormData($('displayForm')));
+        params.set('brightness_preview', brightnessTestOn() ? '1' : '0');
         let r = await fetch('/preview-display', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams(new FormData($('displayForm')))
+          body: params
         });
         if (!r.ok) feedback($('saveDisplay'), tr('failed'))
       } catch (e) {
@@ -836,12 +1017,14 @@ input::placeholder { color: var(--muted); }
         $('hideCameraNumberCheck').disabled = false
       }
       $('hideCameraNumber').value = $('hideCameraNumberCheck').checked ? '1' : '0';
+      $('talentFillAssist').value = $('talentFillAssistCheck').checked ? '1' : '0';
       syncCameraBounds()
     };
 
     const applyDisplayFlagsFromState = d => {
       $('advancedCameraCheck').checked = !!d.advancedCamera;
       $('hideCameraNumberCheck').checked = !!d.hideCameraNumber || !!d.advancedCamera;
+      if (d.talentFillAssist != null) $('talentFillAssistCheck').checked = !!d.talentFillAssist;
       syncCameraFlags()
     };
 
@@ -922,6 +1105,7 @@ input::placeholder { color: var(--muted); }
     };
     $('hideCameraNumberCheck').onchange = () => { syncCameraFlags(); preview() };
     $('advancedCameraCheck').onchange = () => { syncCameraFlags(); preview() };
+    $('talentFillAssistCheck').onchange = () => { syncCameraFlags(); preview() };
     $('rotateLeft').onclick = e => {
       e.preventDefault();
       $('rotation').value = (+$('rotation').value + 3) % 4;
@@ -984,12 +1168,34 @@ input::placeholder { color: var(--muted); }
     };
 
     const updateBrightnessOutputs = () => {
-      const t = $('textBrightness'),
-        b = $('backgroundBrightness');
-      $('textBrightnessValue').textContent = t.value + '%';
-      $('backgroundBrightnessValue').textContent = b.value + '%';
-      $('textBrightPill').style.setProperty('--v', t.value);
-      $('bgBrightPill').style.setProperty('--v', b.value)
+      const pairs = [
+        ['camTextBrightness', 'camTextBrightnessValue', 'camTextBrightPill'],
+        ['camBgBrightness', 'camBgBrightnessValue', 'camBgBrightPill'],
+        ['talTextBrightness', 'talTextBrightnessValue', 'talTextBrightPill'],
+        ['talBgBrightness', 'talBgBrightnessValue', 'talBgBrightPill']
+      ];
+      pairs.forEach(([id, outId, pillId]) => {
+        const el = $(id);
+        $(outId).textContent = el.value + '%';
+        $(pillId).style.setProperty('--v', el.value)
+      })
+    };
+
+    const applyBrightnessFromState = d => {
+      const read = (key, legacy) => d[key] != null ? +d[key] : (legacy != null ? +legacy : null);
+      const camT = read('camTextBrightness', d.textBrightness);
+      const camB = read('camBgBrightness', d.backgroundBrightness);
+      const talT = read('talTextBrightness', d.textBrightness);
+      const talB = read('talBgBrightness', d.backgroundBrightness);
+      const setIf = (id, v) => {
+        if (v == null || document.activeElement === $(id)) return;
+        $(id).value = v
+      };
+      setIf('camTextBrightness', camT);
+      setIf('camBgBrightness', camB);
+      setIf('talTextBrightness', talT);
+      setIf('talBgBrightness', talB);
+      updateBrightnessOutputs()
     };
 
     const bindBrightPill = wrap => {
@@ -998,7 +1204,7 @@ input::placeholder { color: var(--muted); }
       const setFromY = y => {
         const r = wrap.getBoundingClientRect(),
           t = Math.min(1, Math.max(0, 1 - (y - r.top) / r.height)),
-          v = Math.round(t * 99) + 1;
+          v = Math.round(t * 100);
         if (+input.value !== v) {
           input.value = v;
           input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -1104,6 +1310,87 @@ input::placeholder { color: var(--muted); }
       uploadOta('/ota/filesystem', $('otaFsFile'), e.currentTarget, $('otaFsProgress'))
     };
 
+    $('configExportBtn').onclick = async e => {
+      e.preventDefault();
+      const b = e.currentTarget;
+      b.disabled = true;
+      try {
+        let suffix = '';
+        try {
+          const st = await fetch('/display-state', { cache: 'no-store' });
+          if (st.ok) {
+            const d = await st.json();
+            if (d && d.apSuffix) suffix = String(d.apSuffix)
+          }
+        } catch (x) {}
+        const name = suffix
+          ? ('tallighty-config-' + suffix + '.json')
+          : 'tallighty-config.json';
+        const r = await fetch('/config/export', { cache: 'no-store' });
+        if (!r.ok) throw 0;
+        const blob = await r.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(a.href);
+        feedback(b, tr('saved'))
+      } catch (x) {
+        feedback(b, tr('failed'))
+      }
+      b.disabled = false
+    };
+    $('configImportBtn').onclick = async e => {
+      e.preventDefault();
+      const b = e.currentTarget;
+      const input = $('configImportFile');
+      const file = input && input.files && input.files[0];
+      if (!file) {
+        feedback(b, tr('configPickFile'));
+        return
+      }
+      if (!confirm(tr('configConfirm'))) return;
+      b.disabled = true;
+      feedback(b, tr('saving'), 0);
+      try {
+        const text = await file.text();
+        const r = await fetch('/config/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: text
+        });
+        if (!r.ok) throw new Error(await r.text());
+        feedback(b, tr('configImported'));
+        const st = await fetch('/display-state', { cache: 'no-store' });
+        if (st.ok) {
+          const d = await st.json();
+          if (typeof d.ssid === 'string') $('ssid').value = d.ssid;
+          if (typeof d.apPass === 'string') $('apPass').value = d.apPass;
+          if (typeof d.server === 'string') {
+            const s = document.querySelector('#serverForm [name=server]');
+            if (s) s.value = d.server
+          }
+          if (d.camera != null) $('camera').value = d.camera;
+          if (d.camTextBrightness != null) $('camTextBrightness').value = d.camTextBrightness;
+          if (d.camBgBrightness != null) $('camBgBrightness').value = d.camBgBrightness;
+          if (d.talTextBrightness != null) $('talTextBrightness').value = d.talTextBrightness;
+          if (d.talBgBrightness != null) $('talBgBrightness').value = d.talBgBrightness;
+          if (d.rotation != null) $('rotation').value = d.rotation;
+          if (d.screenSwap != null) {
+            $('screenSwap').value = d.screenSwap ? '1' : '0';
+            updateScreenSwapButton()
+          }
+          applyDisplayFlagsFromState(d);
+          updateBrightnessOutputs()
+        }
+      } catch (x) {
+        feedback(b, (x && x.message) || tr('failed'))
+      }
+      b.disabled = false
+    };
+
     async function refreshOtaStatus() {
       try {
         let r = await fetch('/ota/status', { cache: 'no-store' });
@@ -1151,7 +1438,9 @@ input::placeholder { color: var(--muted); }
           max = d.advancedCamera ? 99 : 10,
           c = +d.camera;
         if (!isEditing($('camera')) && c >= 1 && c <= max && +$('camera').value !== c) $('camera').value = c;
-        if (document.activeElement !== $('advancedCameraCheck') && document.activeElement !== $('hideCameraNumberCheck')) {
+        if (document.activeElement !== $('advancedCameraCheck') &&
+            document.activeElement !== $('hideCameraNumberCheck') &&
+            document.activeElement !== $('talentFillAssistCheck')) {
           applyDisplayFlagsFromState(d)
         }
         if (typeof d.ssid === 'string' && !isEditing($('ssid'))) $('ssid').value = d.ssid;
@@ -1186,8 +1475,7 @@ input::placeholder { color: var(--muted); }
           let max = cameraMax(), c = +d.camera;
           if (c >= 1 && c <= max && !isEditing($('camera'))) $('camera').value = c
         }
-        if (d.textBrightness != null && document.activeElement !== $('textBrightness')) $('textBrightness').value = +d.textBrightness;
-        if (d.backgroundBrightness != null && document.activeElement !== $('backgroundBrightness')) $('backgroundBrightness').value = +d.backgroundBrightness;
+        applyBrightnessFromState(d);
         $('rotation').value = d.rotation != null ? +d.rotation : 0;
         const swapped = !!d.screenSwap;
         $('screenSwap').value = swapped ? '1' : '0';
