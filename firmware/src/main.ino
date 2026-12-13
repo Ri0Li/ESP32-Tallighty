@@ -277,6 +277,7 @@ void handlePortalPage() {
   }
 }
 
+// Tally / portal UI 0–100% → ~0–60% NeoPixel headroom (text over background).
 uint8_t effectiveBrightnessPercent(int logicalPercent) {
   const int clamped = constrain(logicalPercent, 0, 100);
   if (clamped == 0) return 0;
@@ -468,8 +469,9 @@ uint8_t scaleColourComponent(uint8_t component, uint8_t factor) {
 }
 
 void applyFillMatrixBrightness() {
-  const uint8_t pct = effectiveBrightnessPercent(fillBrightnessPct);
-  const uint8_t bri = (static_cast<uint16_t>(pct) * 255 + 50) / 100;
+  const int clamped = constrain(fillBrightnessPct, 0, 100);
+  const uint8_t bri =
+      clamped == 0 ? 0 : static_cast<uint8_t>((static_cast<uint16_t>(clamped) * 255 + 50) / 100);
   matrixCamera.setBrightness(bri);
   matrixTalent.setBrightness(bri);
   const int r = constrain(cameraRotation, 0, 3);
