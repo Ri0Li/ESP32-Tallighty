@@ -216,7 +216,7 @@ Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Ho
 | Rotate ±90° | Double-click **UP** / **DOWN** |
 | Hide / show camera number | Short **SET** |
 | Flip Operator / Talent screens | Double-click **SET** |
-| Toggle setup hotspot | Triple-click **SET** |
+| Toggle setup hotspot | Hold **UP** or **DOWN** ~1.5s (Wi‑Fi icon feedback) |
 | Display brightness | Captive portal **Display** section: separate **Operator** / **Talent** text and background sliders (UI 0–100% maps to ~0–60% NeoPixel output); turn **Test** on for live LED preview while adjusting, off to apply only when you **Save** |
 | Talent fill (portal) | Enable **Talent fill** in the captive portal: Operator keeps normal tally; Talent becomes a white fill light (Talent **Bg** slider 0–100% uses the full NeoPixel range, like fill-light mode). Stays in tally mode — Wi‑Fi / Tally Arbiter keep running |
 

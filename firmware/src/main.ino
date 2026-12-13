@@ -122,6 +122,8 @@ const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 1200;
 const unsigned long FACTORY_RESET_BUTTON_HOLD_MS = 3000;
 unsigned long factoryResetButtonHoldSinceMs = 0;
 const unsigned long FILL_LIGHT_HOLD_MS = 5000;
+// Tally mode: hold UP or DOWN to toggle setup hotspot (Wi‑Fi icon ~1.5s).
+const unsigned long HOTSPOT_BUTTON_HOLD_MS = 1500;
 const unsigned long FILL_BRIGHTNESS_HOLD_MS = 450;
 const unsigned long FILL_BRIGHTNESS_REPEAT_MS = 175;
 const int FILL_BRIGHTNESS_STEP = 5;
@@ -2880,14 +2882,9 @@ void handleButtons() {
       } else if (setClickCount == 1) {
         setClickCount = 2;
         setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-      } else if (setClickCount == 2) {
+      } else {
         setClickCount = 0;
-        if (captivePortalActive) {
-          stopHotspot();
-        } else {
-          enableHotspotFromButton();
-        }
-        opHotspotFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
+        setPendingUntilMs = 0;
       }
       setHoldSinceMs = 0;
     }
@@ -2932,7 +2929,9 @@ void handleButtons() {
       if (upHoldConsumed) {
         upClickCount = 0;
         upPendingUntilMs = 0;
-        persistFillLightSettings();
+        if (fillLightActive) {
+          persistFillLightSettings();
+        }
       }
       upHoldSinceMs = 0;
       upHoldConsumed = false;
@@ -2950,6 +2949,17 @@ void handleButtons() {
       adjustFillBrightness(-FILL_BRIGHTNESS_STEP);
       upBrightnessRepeatMs = currentTime;
     }
+  } else if (!fillLightActive && upStable == LOW && upHoldSinceMs != 0 && !upHoldConsumed &&
+             currentTime - upHoldSinceMs >= HOTSPOT_BUTTON_HOLD_MS) {
+    upHoldConsumed = true;
+    upClickCount = 0;
+    upPendingUntilMs = 0;
+    if (captivePortalActive) {
+      stopHotspot();
+    } else {
+      enableHotspotFromButton();
+    }
+    opHotspotFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
   }
 
   if (readingDown != lastDownState) {
@@ -2982,7 +2992,9 @@ void handleButtons() {
       if (downHoldConsumed) {
         downClickCount = 0;
         downPendingUntilMs = 0;
-        persistFillLightSettings();
+        if (fillLightActive) {
+          persistFillLightSettings();
+        }
       }
       downHoldSinceMs = 0;
       downHoldConsumed = false;
@@ -3001,6 +3013,17 @@ void handleButtons() {
       adjustFillBrightness(FILL_BRIGHTNESS_STEP);
       downBrightnessRepeatMs = currentTime;
     }
+  } else if (!fillLightActive && downStable == LOW && downHoldSinceMs != 0 && !downHoldConsumed &&
+             currentTime - downHoldSinceMs >= HOTSPOT_BUTTON_HOLD_MS) {
+    downHoldConsumed = true;
+    downClickCount = 0;
+    downPendingUntilMs = 0;
+    if (captivePortalActive) {
+      stopHotspot();
+    } else {
+      enableHotspotFromButton();
+    }
+    opHotspotFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
   }
 
   if (upClickCount == 1 && currentTime >= upPendingUntilMs) {
