@@ -5,7 +5,7 @@ Static site that **simulates the captive portal** (`firmware/data/index.html`): 
 ## Primary flow
 
 1. **Import** `tallighty-config.json` (or a device export) via **Config → Export** on hardware, or pick **New config**.
-2. **Edit** Wi‑Fi, hotspot, server, and display (camera, brightness pills, rotation/flip) — same core controls as the portal (fill-light settings stay on the device portal; export JSON still carries `fill.*` if present).
+2. **Edit** Wi‑Fi, hotspot, server, and display (camera, brightness pills, rotation/flip) — same core controls as the portal (fill-light is on-device buttons only; export JSON may still carry `fill.*` from older exports for round-trip).
 3. **Export JSON** as `tallighty-config.json`.
 
 Applying settings on hardware: captive portal **Config → Upload**, or `./scripts/flash-with-config.sh` with the exported file.

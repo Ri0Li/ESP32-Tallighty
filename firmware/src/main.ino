@@ -1956,23 +1956,17 @@ bool loadFaceBrightnessFromForm(int& camText, int& camBg, int& talText, int& tal
 
 bool loadDisplayArguments(int& camera, int& camText, int& camBg, int& talText, int& talBg,
                           int& newCameraRotation, bool& newScreensSwapped,
-                          bool& newHideCameraNumber, bool& newAdvancedCamera,
-                          bool& newTalentFillAssist) {
+                          bool& newHideCameraNumber, bool& newAdvancedCamera) {
   int advArg = advancedCamera ? 1 : 0;
   int hideArg = hideCameraNumber ? 1 : 0;
-  int talFillArg = talentFillAssist ? 1 : 0;
   if (server.hasArg("advanced_camera")) {
     if (!boundedIntegerArg("advanced_camera", 0, 1, advArg)) return false;
   }
   if (server.hasArg("hide_camera_number")) {
     if (!boundedIntegerArg("hide_camera_number", 0, 1, hideArg)) return false;
   }
-  if (server.hasArg("talent_fill")) {
-    if (!boundedIntegerArg("talent_fill", 0, 1, talFillArg)) return false;
-  }
   newAdvancedCamera = advArg != 0;
   newHideCameraNumber = newAdvancedCamera || hideArg != 0;
-  newTalentFillAssist = talFillArg != 0;
   const int camMax = newAdvancedCamera ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
   if (!boundedIntegerArg("camera", CAMERA_NUM_MIN, camMax, camera) ||
       !loadFaceBrightnessFromForm(camText, camBg, talText, talBg) ||
@@ -1989,7 +1983,7 @@ bool loadDisplayArguments(int& camera, int& camText, int& camBg, int& talText, i
 
 void applyDisplayArguments(int camText, int camBg, int talText, int talBg, int newCameraRotation,
                            bool newScreensSwapped, bool newHideCameraNumber,
-                           bool newAdvancedCamera, bool newTalentFillAssist) {
+                           bool newAdvancedCamera) {
   camTextBrightnessPercent = camText;
   camBgBrightnessPercent = camBg;
   talTextBrightnessPercent = talText;
@@ -1999,7 +1993,6 @@ void applyDisplayArguments(int camText, int camBg, int talText, int talBg, int n
   screensSwapped = newScreensSwapped;
   advancedCamera = newAdvancedCamera;
   hideCameraNumber = newAdvancedCamera ? true : newHideCameraNumber;
-  talentFillAssist = newTalentFillAssist;
   applyDisplaySettings();
   if (swapChanged) {
     // Same on-device cue as double-click SET: cyan = normal, green = swapped.
@@ -2010,10 +2003,9 @@ void applyDisplayArguments(int camText, int camBg, int talText, int talBg, int n
 
 void previewDisplaySettings() {
   int camera, camText, camBg, talText, talBg, newCameraRotation;
-  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera, newTalentFillAssist;
+  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
   if (!loadDisplayArguments(camera, camText, camBg, talText, talBg, newCameraRotation,
-                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera,
-                            newTalentFillAssist)) {
+                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
@@ -2028,7 +2020,7 @@ void previewDisplaySettings() {
   }
   portalBrightnessTestActive = brightnessPreview;
   applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
-                        newHideCameraNumber, newAdvancedCamera, newTalentFillAssist);
+                        newHideCameraNumber, newAdvancedCamera);
   const int previousCamera = targetCameraNum;
   const int nextCamera = constrain(camera, CAMERA_NUM_MIN, cameraMax());
   targetCameraNum = pendingCameraNum = nextCamera;
@@ -2053,15 +2045,14 @@ void previewDisplaySettings() {
 
 void saveDisplaySettings() {
   int camera, camText, camBg, talText, talBg, newCameraRotation;
-  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera, newTalentFillAssist;
+  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
   if (!loadDisplayArguments(camera, camText, camBg, talText, talBg, newCameraRotation,
-                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera,
-                            newTalentFillAssist)) {
+                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
   applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
-                        newHideCameraNumber, newAdvancedCamera, newTalentFillAssist);
+                        newHideCameraNumber, newAdvancedCamera);
   applyLocalCameraSelection(camera, "portal");
   persistDisplaySettings();
   syncCommittedBrightness();
@@ -2295,7 +2286,6 @@ void handleDisplayState() {
   result["screenSwap"] = screensSwapped;
   result["hideCameraNumber"] = shouldHideCameraDigit();
   result["advancedCamera"] = advancedCamera;
-  result["talentFillAssist"] = talentFillAssist;
   result["cameraMax"] = cameraMax();
   result["version"] = FIRMWARE_VERSION;
   result["apPass"] = ap_password;
@@ -2328,14 +2318,6 @@ void handleConfigExport() {
   display["screenSwap"] = screensSwapped;
   display["hideCameraNumber"] = hideCameraNumber;
   display["advancedCamera"] = advancedCamera;
-  display["talentFillAssist"] = talentFillAssist;
-  JsonObject fill = doc["fill"].to<JsonObject>();
-  fill["brightness"] = fillBrightnessPct;
-  fill["faces"] = fillFaceMask;
-  fill["mode"] = fillMode;
-  fill["colour"] = fillColourIndex;
-  fill["fx"] = fillFxIndex;
-  fill["fxSpeed"] = fillFxSpeedPct;
 
   String payload;
   serializeJsonPretty(doc, payload);
@@ -2373,13 +2355,6 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   bool newSwap = screensSwapped;
   bool newHide = hideCameraNumber;
   bool newAdv = advancedCamera;
-  bool newTalFill = talentFillAssist;
-  int newFillBri = fillBrightnessPct;
-  uint8_t newFillFaces = fillFaceMask;
-  uint8_t newFillMode = fillMode;
-  uint8_t newFillCol = fillColourIndex;
-  uint8_t newFillFx = fillFxIndex;
-  uint8_t newFillFxSpeed = fillFxSpeedPct;
 
   if (doc["wifi"].is<JsonObject>()) {
     JsonObject wifi = doc["wifi"].as<JsonObject>();
@@ -2427,7 +2402,6 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     JsonObject display = doc["display"].as<JsonObject>();
     if (!display["advancedCamera"].isNull()) newAdv = display["advancedCamera"].as<bool>();
     if (!display["hideCameraNumber"].isNull()) newHide = display["hideCameraNumber"].as<bool>();
-    if (!display["talentFillAssist"].isNull()) newTalFill = display["talentFillAssist"].as<bool>();
     if (!display["screenSwap"].isNull()) newSwap = display["screenSwap"].as<bool>();
     if (!display["rotation"].isNull()) {
       newRotation = constrain(display["rotation"].as<int>(), 0, 3);
@@ -2453,27 +2427,7 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     }
   }
 
-  if (doc["fill"].is<JsonObject>()) {
-    JsonObject fill = doc["fill"].as<JsonObject>();
-    if (!fill["brightness"].isNull()) {
-      newFillBri = constrain(fill["brightness"].as<int>(), 0, 100);
-    }
-    if (!fill["faces"].isNull()) {
-      newFillFaces = constrain(fill["faces"].as<int>(), 0, 3);
-    }
-    if (!fill["mode"].isNull()) {
-      newFillMode = fill["mode"].as<int>() == FILL_MODE_FX ? FILL_MODE_FX : FILL_MODE_COLOUR;
-    }
-    if (!fill["colour"].isNull()) {
-      newFillCol = static_cast<uint8_t>(fill["colour"].as<int>() % FILL_COLOUR_COUNT);
-    }
-    if (!fill["fx"].isNull()) {
-      newFillFx = static_cast<uint8_t>(fill["fx"].as<int>() % FILL_FX_COUNT);
-    }
-    if (!fill["fxSpeed"].isNull()) {
-      newFillFxSpeed = constrain(fill["fxSpeed"].as<int>(), 0, 100);
-    }
-  }
+  // Portal import: Wi‑Fi, hotspot, server, display only — not fill-light or talent-fill.
 
   if (!preferences.begin("tally-store", false)) {
     error = "Unable to save config.";
@@ -2491,22 +2445,14 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   ta_server_ip = newServer;
   advancedCamera = newAdv;
   hideCameraNumber = newHide;
-  talentFillAssist = newTalFill;
   screensSwapped = newSwap;
   cameraRotation = newRotation;
   camTextBrightnessPercent = newCamText;
   camBgBrightnessPercent = newCamBg;
   talTextBrightnessPercent = newTalText;
   talBgBrightnessPercent = newTalBg;
-  fillBrightnessPct = newFillBri;
-  fillFaceMask = newFillFaces;
-  fillMode = newFillMode;
-  fillColourIndex = newFillCol;
-  fillFxIndex = newFillFx;
-  fillFxSpeedPct = newFillFxSpeed;
   syncCommittedBrightness();
   persistDisplaySettings();
-  persistFillLightSettings();
   applyDisplaySettings();
   applyLocalCameraSelection(newCamera, "config import");
   configureWebSocket();

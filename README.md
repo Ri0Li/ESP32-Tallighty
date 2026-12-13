@@ -194,7 +194,7 @@ Deploy: see [`web-config/README.md`](web-config/README.md) (`npm install` && `np
 
 In the portal **Config** section:
 
-- **Export** downloads `tallighty-config-XXXXXX.json` (XXXXXX = SoftAP id digits from the chip MAC; Wi‑Fi, hotspot password, server IP, display, fill-light prefs — includes passwords for cloning units)
+- **Export** downloads `tallighty-config-XXXXXX.json` (XXXXXX = SoftAP id digits from the chip MAC; Wi‑Fi, hotspot password, server IP, display — includes passwords for cloning units; fill-light prefs stay on-device only)
 - **Upload** restores settings from that JSON (`POST /config/import`)
 
 To apply that file over USB without the portal, see **Flash with config (CLI)** above (`firmware/data/import-config.json` → `uploadfs`).
@@ -218,7 +218,6 @@ Hold **SET** ~5 seconds to switch between **Tally** and **Fill light** modes. Ho
 | Flip Operator / Talent screens | Double-click **SET** |
 | Toggle setup hotspot | Hold **UP** or **DOWN** ~1.5s (Wi‑Fi icon feedback) |
 | Display brightness | Captive portal **Display** section: separate **Operator** / **Talent** text and background sliders (UI 0–100% maps to ~0–60% NeoPixel output); turn **Test** on for live LED preview while adjusting, off to apply only when you **Save** |
-| Talent fill (portal) | Enable **Talent fill** in the captive portal: Operator keeps normal tally; Talent becomes a white fill light (Talent **Bg** slider 0–100% uses the full NeoPixel range, like fill-light mode). Stays in tally mode — Wi‑Fi / Tally Arbiter keep running |
 
 **Fill light mode** (Wi‑Fi and tally pause; device is a standalone light)
 | Action | How |

@@ -475,12 +475,7 @@ input::placeholder { color: var(--muted); }
               <span data-i="advancedCamera">Advanced 1–99</span>
               <input type="checkbox" id="advancedCameraCheck">
             </label>
-            <label>
-              <span data-i="talentFillAssist">Talent fill</span>
-              <input type="checkbox" id="talentFillAssistCheck">
-            </label>
           </div>
-          <p class="hint" data-i="talentFillAssistHint">Operator: tally · Talent: white fill</p>
         </section>
 
         <section class="cc glass" aria-label="Display">
@@ -550,7 +545,7 @@ input::placeholder { color: var(--muted); }
 
         <section class="block glass" id="configSection">
           <h2 data-i="configTitle">Config</h2>
-          <p class="hint" data-i="configHint">Export or upload a JSON settings file (Wi‑Fi, hotspot, server, display, fill).</p>
+          <p class="hint" data-i="configHint">Export or upload a JSON settings file (Wi‑Fi, hotspot, server, display).</p>
           <div class="ota-row">
             <button type="button" id="configExportBtn" class="btn go" data-aria="configExport" aria-label="Export config">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
@@ -597,7 +592,6 @@ input::placeholder { color: var(--muted); }
 
         <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
         <input id="advancedCamera" name="advanced_camera" type="hidden" value="0">
-        <input id="talentFillAssist" name="talent_fill" type="hidden" value="0">
         <input id="rotation" name="rotation" type="hidden" value="0">
         <input id="screenSwap" name="screen_swap" type="hidden" value="0">
 
@@ -616,7 +610,6 @@ input::placeholder { color: var(--muted); }
             <li data-i="helpSingleUpDown">UP/DOWN — cam ±1</li>
             <li data-i="helpDoubleUpDown">UP/DOWN×2 — rotate</li>
             <li data-i="helpFactoryReset">UP+DOWN 3s — factory reset</li>
-            <li data-i="helpTalentFill">Portal — Talent fill (Operator tally + Talent white light)</li>
             <li data-i="helpBrightness">Portal — sliders apply live; Test shows red/green only</li>
           </ul>
         </details>
@@ -678,8 +671,6 @@ input::placeholder { color: var(--muted); }
           taDevicesHint: '',
           hideCameraNumber: 'Hide number',
           advancedCamera: 'Advanced 1–99',
-          talentFillAssist: 'Talent fill',
-          talentFillAssistHint: 'Operator: tally · Talent: white fill',
           textBrightness: 'Aa',
           backgroundBrightness: 'Bg',
           brightnessTitle: 'Brightness',
@@ -704,7 +695,6 @@ input::placeholder { color: var(--muted); }
           helpSingleUpDown: 'UP/DOWN — cam ±1',
           helpDoubleUpDown: 'UP/DOWN×2 — rotate',
           helpFactoryReset: 'UP+DOWN 3s — factory reset',
-          helpTalentFill: 'Portal — Talent fill (Operator tally + Talent white light)',
           helpBrightness: 'Portal — sliders apply live; Test shows red/green only',
           actions: 'Actions',
           finish: 'Done',
@@ -720,7 +710,7 @@ input::placeholder { color: var(--muted); }
           resetRestart: 'Restarting…',
           notSet: '—',
           configTitle: 'Config',
-          configHint: 'Export or upload a JSON settings file (Wi‑Fi, hotspot, server, display, fill).',
+          configHint: 'Export or upload a JSON settings file (Wi‑Fi, hotspot, server, display).',
           configExport: 'Export',
           configImport: 'Upload',
           configFile: 'Config (.json)',
@@ -772,8 +762,6 @@ input::placeholder { color: var(--muted); }
           taDevicesHint: '',
           hideCameraNumber: '隱藏號碼',
           advancedCamera: '進階 1–99',
-          talentFillAssist: '人才補光',
-          talentFillAssistHint: '操作員：tally · 人才：白光補光',
           textBrightness: 'Aa',
           backgroundBrightness: '底',
           brightnessTitle: '亮度',
@@ -798,7 +786,6 @@ input::placeholder { color: var(--muted); }
           helpSingleUpDown: 'UP/DOWN — 機號 ±1',
           helpDoubleUpDown: 'UP/DOWN×2 — 旋轉',
           helpFactoryReset: 'UP+DOWN 3秒 — 原廠重設',
-          helpTalentFill: '設定頁 — 人才補光（操作員 tally + 人才白光）',
           helpBrightness: '設定頁 — 滑桿即時套用；試燈只顯示紅綠對比',
           actions: '操作',
           finish: '完成',
@@ -814,7 +801,7 @@ input::placeholder { color: var(--muted); }
           resetRestart: '重啟中…',
           notSet: '—',
           configTitle: '設定檔',
-          configHint: '匯出或上傳 JSON 設定（Wi‑Fi、熱點、伺服器、顯示、補光）。',
+          configHint: '匯出或上傳 JSON 設定（Wi‑Fi、熱點、伺服器、顯示）。',
           configExport: '匯出',
           configImport: '上傳',
           configFile: '設定檔 (.json)',
@@ -1020,14 +1007,12 @@ input::placeholder { color: var(--muted); }
         $('hideCameraNumberCheck').disabled = false
       }
       $('hideCameraNumber').value = $('hideCameraNumberCheck').checked ? '1' : '0';
-      $('talentFillAssist').value = $('talentFillAssistCheck').checked ? '1' : '0';
       syncCameraBounds()
     };
 
     const applyDisplayFlagsFromState = d => {
       $('advancedCameraCheck').checked = !!d.advancedCamera;
       $('hideCameraNumberCheck').checked = !!d.hideCameraNumber || !!d.advancedCamera;
-      if (d.talentFillAssist != null) $('talentFillAssistCheck').checked = !!d.talentFillAssist;
       syncCameraFlags()
     };
 
@@ -1108,7 +1093,6 @@ input::placeholder { color: var(--muted); }
     };
     $('hideCameraNumberCheck').onchange = () => { syncCameraFlags(); preview() };
     $('advancedCameraCheck').onchange = () => { syncCameraFlags(); preview() };
-    $('talentFillAssistCheck').onchange = () => { syncCameraFlags(); preview() };
     $('rotateLeft').onclick = e => {
       e.preventDefault();
       $('rotation').value = (+$('rotation').value + 3) % 4;
@@ -1439,8 +1423,7 @@ input::placeholder { color: var(--muted); }
           c = +d.camera;
         if (!isEditing($('camera')) && c >= 1 && c <= max && +$('camera').value !== c) $('camera').value = c;
         if (document.activeElement !== $('advancedCameraCheck') &&
-            document.activeElement !== $('hideCameraNumberCheck') &&
-            document.activeElement !== $('talentFillAssistCheck')) {
+            document.activeElement !== $('hideCameraNumberCheck')) {
           applyDisplayFlagsFromState(d)
         }
         if (typeof d.ssid === 'string' && !isEditing($('ssid'))) $('ssid').value = d.ssid;
