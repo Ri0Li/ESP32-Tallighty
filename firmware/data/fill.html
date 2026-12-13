@@ -34,13 +34,39 @@
       <input type="hidden" name="fill_faces" id="fillFaces" value="2">
       <section class="block glass" id="fillFacesBlock">
         <h2 data-i="fillFaces">Faces</h2>
-        <div class="cc fill-faces" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Faces">
-          <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
-            <span class="lbl" data-i="cameraFace">Operator</span>
-          </button>
-          <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
-            <span class="lbl" data-i="talentFace">Talent</span>
-          </button>
+        <div class="fill-faces-layout">
+          <div class="fill-face-side">
+            <p class="face-title" data-i="cameraFace">Operator</p>
+            <div class="face-pills face-pills-solo">
+              <div class="pill" id="fillBrightPillOp" style="--v:100">
+                <div class="fill"></div>
+                <span class="cap" id="fillBrightOpLabel" data-i="fillBrightness">Brightness</span>
+                <output id="fillBrightnessOpValue">100%</output>
+                <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg></span>
+                <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightOpLabel">
+              </div>
+            </div>
+          </div>
+          <div class="cc fill-faces" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Faces">
+            <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
+              <span class="lbl" data-i="cameraFace">Operator</span>
+            </button>
+            <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
+              <span class="lbl" data-i="talentFace">Talent</span>
+            </button>
+          </div>
+          <div class="fill-face-side">
+            <p class="face-title" data-i="talentFace">Talent</p>
+            <div class="face-pills face-pills-solo">
+              <div class="pill" id="fillBrightPillTal" style="--v:100">
+                <div class="fill"></div>
+                <span class="cap" id="fillBrightTalLabel" data-i="fillBrightness">Brightness</span>
+                <output id="fillBrightnessTalValue">100%</output>
+                <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg></span>
+                <input id="fillBrightnessTal" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightTalLabel">
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -86,23 +112,13 @@
         </div>
       </section>
 
-      <section class="bright glass" aria-label="Fill levels">
+      <section class="bright glass" id="fillFxLevelsSection" aria-label="Fill levels" hidden>
         <div class="bright-head">
-          <span data-i="fillLevelsTitle">Levels</span>
+          <span data-i="fillFxSpeed">FX speed</span>
         </div>
-        <div class="bright-faces" id="fillLevelsFaces">
-          <p class="face-title" data-i="fillBrightness">Brightness</p>
-          <p class="face-title" id="fillFxSpeedTitle" data-i="fillFxSpeed" hidden>FX speed</p>
-          <div class="face-pills">
-            <div class="pill" id="fillBrightPill" style="--v:100">
-              <div class="fill"></div>
-              <span class="cap" id="fillBrightLabel" data-i="fillBrightness">Brightness</span>
-              <output id="fillBrightnessValue">100%</output>
-              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg></span>
-              <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightLabel">
-            </div>
-          </div>
-          <div class="face-pills" id="fillFxSpeedPills" hidden>
+        <div class="bright-faces bright-faces--solo" id="fillLevelsFaces">
+          <p class="face-title" id="fillFxSpeedTitle" data-i="fillFxSpeed">FX speed</p>
+          <div class="face-pills" id="fillFxSpeedPills">
             <div class="pill" id="fillFxSpeedPill" style="--v:50">
               <div class="fill"></div>
               <span class="cap" id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span>
@@ -200,7 +216,7 @@
       if (lbl) lbl.textContent = msg; else btn.textContent = msg;
       if (ms) setTimeout(() => { if (lbl) lbl.textContent = tr("saveFill"); else btn.textContent = tr("saveFill"); }, ms);
     };
-    const fillRangeIds = ["fillBrightness", "fillFxSpeed"];
+    const fillRangeIds = ["fillBrightness", "fillBrightnessTal", "fillFxSpeed"];
     const fillHslRangeIds = ["fillHue", "fillSat", "fillLight"];
     const hslToRgb = (h, s, l) => {
       h = ((h % 360) + 360) % 360;
@@ -264,9 +280,7 @@
       $("fillColourSection").hidden = fx;
       $("fillFxField").hidden = !fx;
       $("fillFx").disabled = !fx;
-      $("fillFxSpeedTitle").hidden = !fx;
-      $("fillFxSpeedPills").hidden = !fx;
-      $("fillLevelsFaces")?.classList.toggle("bright-faces--solo", !fx);
+      $("fillFxLevelsSection").hidden = !fx;
       const fxSpeed = $("fillFxSpeed");
       if (fxSpeed) fxSpeed.disabled = !fx;
     };
@@ -319,16 +333,20 @@
       if (isLocalPortal()) location.assign(dest);
       portalModeBusy[target] = false;
     };
+    const syncFillBrightnessUi = v => {
+      const s = String(v);
+      $("fillBrightnessOpValue").textContent = s + "%";
+      $("fillBrightnessTalValue").textContent = s + "%";
+      $("fillBrightPillOp").style.setProperty("--v", s);
+      $("fillBrightPillTal").style.setProperty("--v", s);
+      if ($("fillBrightness").value !== s) $("fillBrightness").value = s;
+      if ($("fillBrightnessTal").value !== s) $("fillBrightnessTal").value = s;
+    };
     const updateFillOutputs = () => {
-      const pairs = [
-        ["fillBrightness", "fillBrightnessValue", "fillBrightPill"],
-        ["fillFxSpeed", "fillFxSpeedValue", "fillFxSpeedPill"]
-      ];
-      pairs.forEach(([id, outId, pillId]) => {
-        const el = $(id);
-        $(outId).textContent = el.value + "%";
-        $(pillId).style.setProperty("--v", el.value);
-      });
+      syncFillBrightnessUi($("fillBrightness").value);
+      const fxEl = $("fillFxSpeed");
+      $("fillFxSpeedValue").textContent = fxEl.value + "%";
+      $("fillFxSpeedPill").style.setProperty("--v", fxEl.value);
     };
     const bindBrightPill = wrap => {
       const input = wrap.querySelector("input[type=range]");
@@ -417,13 +435,19 @@
         .then(r => r.text().then(t => feedback(b, r.ok ? tr("saved") : (t || tr("failed")), r.ok ? 4000 : 5000)))
         .catch(() => feedback(b, tr("failed"))).finally(() => { b.disabled = false; });
     };
-    bindBrightPill($("fillBrightPill"));
+    bindBrightPill($("fillBrightPillOp"));
+    bindBrightPill($("fillBrightPillTal"));
     bindBrightPill($("fillFxSpeedPill"));
     $("fillForm").oninput = e => {
       if (fillHslRangeIds.includes(e.target.id)) {
         updateColourUi();
         schedulePreview();
       } else if (fillRangeIds.includes(e.target.id)) {
+        if (e.target.id === "fillBrightnessTal") {
+          $("fillBrightness").value = e.target.value;
+        } else if (e.target.id === "fillBrightness") {
+          $("fillBrightnessTal").value = e.target.value;
+        }
         updateFillOutputs();
         schedulePreview();
       }
