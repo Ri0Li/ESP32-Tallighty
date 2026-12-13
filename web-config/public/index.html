@@ -111,12 +111,7 @@
                 <span data-i="advancedCamera">Advanced 1–99</span>
                 <input type="checkbox" id="advancedCameraCheck">
               </label>
-              <label>
-                <span data-i="talentFillAssist">Talent fill</span>
-                <input type="checkbox" id="talentFillAssistCheck">
-              </label>
             </div>
-            <p class="hint" data-i="talentFillAssistHint">Operator: tally · Talent: white fill</p>
           </section>
 
           <section class="cc glass" aria-label="Display">
@@ -185,46 +180,8 @@
             </div>
           </section>
 
-          <section class="block glass" id="fillSection">
-            <h2 data-i="fillTitle">Fill light</h2>
-            <div class="field">
-              <label for="fillBrightness" data-i="fillBrightness">Brightness</label>
-              <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="50">
-              <output id="fillBrightnessValue" class="range-out">50%</output>
-            </div>
-            <div class="row2">
-              <div class="field">
-                <label for="fillFaces" data-i="fillFaces">Faces</label>
-                <select id="fillFaces" name="fill_faces">
-                  <option value="2" data-i="fillFaceBoth">Both</option>
-                  <option value="1" data-i="fillFaceTalent">Talent</option>
-                  <option value="0" data-i="fillFaceOperator">Operator</option>
-                  <option value="3" data-i="fillFaceOff">Off</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="fillMode" data-i="fillMode">Mode</label>
-                <select id="fillMode" name="fill_mode">
-                  <option value="0" data-i="fillModeColour">Colour</option>
-                  <option value="1" data-i="fillModeFx">FX</option>
-                </select>
-              </div>
-            </div>
-            <div class="row2">
-              <div class="field">
-                <label for="fillColour" data-i="fillColour">Colour</label>
-                <select id="fillColour" name="fill_colour"></select>
-              </div>
-              <div class="field">
-                <label for="fillFx" data-i="fillFx">Effect</label>
-                <select id="fillFx" name="fill_fx"></select>
-              </div>
-            </div>
-          </section>
-
           <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
           <input id="advancedCamera" name="advanced_camera" type="hidden" value="0">
-          <input id="talentFillAssist" name="talent_fill" type="hidden" value="0">
           <input id="rotation" name="rotation" type="hidden" value="0">
           <input id="screenSwap" name="screen_swap" type="hidden" value="0">
         </form>

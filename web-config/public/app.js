@@ -1,31 +1,6 @@
 const THEME_KEY = "tallighty-config:theme";
 const LANG_KEY = "tallighty-config:lang";
 
-const FILL_COLOUR_KEYS = [
-  "fillColWhite",
-  "fillColWarm",
-  "fillColRed",
-  "fillColOrange",
-  "fillColYellow",
-  "fillColGreen",
-  "fillColCyan",
-  "fillColBlue",
-  "fillColMagenta",
-];
-
-const FILL_FX_KEYS = [
-  "fillFxBreathe",
-  "fillFxColourWash",
-  "fillFxStrobe",
-  "fillFxPulse",
-  "fillFxLightning",
-  "fillFxFire",
-  "fillFxCandle",
-  "fillFxPaparazzi",
-  "fillFxPolice",
-  "fillFxAmbulance",
-];
-
 const I18N = {
   en: {
     title: "ESP32 Tallighty Setup",
@@ -75,8 +50,6 @@ const I18N = {
     cameraNumber: "Camera",
     hideCameraNumber: "Hide number",
     advancedCamera: "Advanced 1–99",
-    talentFillAssist: "Talent fill",
-    talentFillAssistHint: "Operator: tally · Talent: white fill",
     textBrightness: "Aa",
     backgroundBrightness: "Bg",
     brightnessTitle: "Brightness",
@@ -88,37 +61,6 @@ const I18N = {
     rotateRight: "Right",
     resetRotation: "Reset",
     swapScreens: "Flip",
-    fillTitle: "Fill light",
-    fillBrightness: "Brightness",
-    fillFaces: "Faces",
-    fillFaceOperator: "Operator",
-    fillFaceTalent: "Talent",
-    fillFaceBoth: "Both",
-    fillFaceOff: "Off",
-    fillMode: "Mode",
-    fillModeColour: "Colour",
-    fillModeFx: "FX",
-    fillColour: "Colour",
-    fillFx: "Effect",
-    fillColWhite: "White",
-    fillColWarm: "Warm white",
-    fillColRed: "Red",
-    fillColOrange: "Orange",
-    fillColYellow: "Yellow",
-    fillColGreen: "Green",
-    fillColCyan: "Cyan",
-    fillColBlue: "Blue",
-    fillColMagenta: "Magenta",
-    fillFxBreathe: "Breathe",
-    fillFxColourWash: "Colour wash",
-    fillFxStrobe: "Strobe",
-    fillFxPulse: "Pulse",
-    fillFxLightning: "Lightning",
-    fillFxFire: "Fire",
-    fillFxCandle: "Candle",
-    fillFxPaparazzi: "Paparazzi",
-    fillFxPolice: "Police",
-    fillFxAmbulance: "Ambulance",
     wifiSsid: "Wi‑Fi SSID",
     wifiPass: "Wi‑Fi password",
     hotspotPass: "Hotspot password",
@@ -128,9 +70,6 @@ const I18N = {
     screenSwap: "Screens swapped",
     hideCam: "Hide camera #",
     advancedCam: "Advanced camera",
-    talentFill: "Talent fill",
-    fillFacesSummary: "Fill faces",
-    fillModeSummary: "Fill mode",
     yes: "Yes",
     no: "No",
     notSet: "—",
@@ -184,8 +123,6 @@ const I18N = {
     cameraNumber: "機號",
     hideCameraNumber: "隱藏號碼",
     advancedCamera: "進階 1–99",
-    talentFillAssist: "人才補光",
-    talentFillAssistHint: "操作員：tally · 人才：白光補光",
     textBrightness: "Aa",
     backgroundBrightness: "底",
     brightnessTitle: "亮度",
@@ -197,37 +134,6 @@ const I18N = {
     rotateRight: "右",
     resetRotation: "重設",
     swapScreens: "調轉",
-    fillTitle: "補光燈",
-    fillBrightness: "亮度",
-    fillFaces: "面",
-    fillFaceOperator: "操作員",
-    fillFaceTalent: "人才",
-    fillFaceBoth: "兩面",
-    fillFaceOff: "關",
-    fillMode: "模式",
-    fillModeColour: "顏色",
-    fillModeFx: "效果",
-    fillColour: "顏色",
-    fillFx: "效果",
-    fillColWhite: "白",
-    fillColWarm: "暖白",
-    fillColRed: "紅",
-    fillColOrange: "橙",
-    fillColYellow: "黃",
-    fillColGreen: "綠",
-    fillColCyan: "青",
-    fillColBlue: "藍",
-    fillColMagenta: "紫紅",
-    fillFxBreathe: "呼吸",
-    fillFxColourWash: "幻彩",
-    fillFxStrobe: "頻閃",
-    fillFxPulse: "脈搏",
-    fillFxLightning: "閃電",
-    fillFxFire: "火焰",
-    fillFxCandle: "蠟燭",
-    fillFxPaparazzi: "狗仔閃光",
-    fillFxPolice: "警燈",
-    fillFxAmbulance: "救護",
     wifiSsid: "Wi‑Fi 名稱",
     wifiPass: "Wi‑Fi 密碼",
     hotspotPass: "熱點密碼",
@@ -237,9 +143,6 @@ const I18N = {
     screenSwap: "螢幕對調",
     hideCam: "隱藏機位",
     advancedCam: "進階機位",
-    talentFill: "人才補光",
-    fillFacesSummary: "補光面",
-    fillModeSummary: "補光模式",
     yes: "是",
     no: "否",
     notSet: "—",
@@ -289,7 +192,6 @@ function applyI18n() {
     el.setAttribute("title", t);
   });
   document.title = tr("title");
-  populateFillOptionLabels();
   renderSummary();
 }
 
@@ -364,20 +266,6 @@ function maskSecret(value, show) {
   return "••••••••";
 }
 
-function fillFaceLabel(faces) {
-  const map = {
-    0: tr("fillFaceOperator"),
-    1: tr("fillFaceTalent"),
-    2: tr("fillFaceBoth"),
-    3: tr("fillFaceOff"),
-  };
-  return map[faces] ?? String(faces);
-}
-
-function fillModeLabel(mode) {
-  return mode === 1 ? tr("fillModeFx") : tr("fillModeColour");
-}
-
 function updateConnectivityTiles() {
   const ssid = ($("ssid")?.value || "").trim();
   const server = ($("serverHost")?.value || "").trim();
@@ -425,7 +313,6 @@ function syncCameraFlags() {
     $("hideCameraNumberCheck").disabled = false;
   }
   $("hideCameraNumber").value = $("hideCameraNumberCheck").checked ? "1" : "0";
-  $("talentFillAssist").value = $("talentFillAssistCheck").checked ? "1" : "0";
   syncCameraBounds();
 }
 
@@ -451,65 +338,12 @@ function updateBrightnessOutputs() {
     $(outId).textContent = `${el.value}%`;
     $(pillId)?.style.setProperty("--v", el.value);
   }
-  const fb = $("fillBrightness");
-  if (fb) $("fillBrightnessValue").textContent = `${fb.value}%`;
-}
-
-function syncFillModeUi() {
-  const modeFx = $("fillMode").value === "1";
-  $("fillColour").disabled = modeFx;
-  $("fillFx").disabled = !modeFx;
-}
-
-function populateFillSelects() {
-  const colourSel = $("fillColour");
-  const fxSel = $("fillFx");
-  if (!colourSel || !fxSel) return;
-  const colVal = colourSel.value || "0";
-  const fxVal = fxSel.value || "0";
-  colourSel.replaceChildren();
-  FILL_COLOUR_KEYS.forEach((key, i) => {
-    const o = document.createElement("option");
-    o.value = String(i);
-    o.dataset.i = key;
-    o.textContent = tr(key);
-    colourSel.appendChild(o);
-  });
-  fxSel.replaceChildren();
-  FILL_FX_KEYS.forEach((key, i) => {
-    const o = document.createElement("option");
-    o.value = String(i);
-    o.dataset.i = key;
-    o.textContent = tr(key);
-    fxSel.appendChild(o);
-  });
-  colourSel.value = colVal;
-  fxSel.value = fxVal;
-}
-
-function populateFillOptionLabels() {
-  $("fillColour")?.querySelectorAll("option").forEach((o) => {
-    if (o.dataset.i) o.textContent = tr(o.dataset.i);
-  });
-  $("fillFx")?.querySelectorAll("option").forEach((o) => {
-    if (o.dataset.i) o.textContent = tr(o.dataset.i);
-  });
-  [
-    ["fillFaceOperator", 0],
-    ["fillFaceTalent", 1],
-    ["fillFaceBoth", 2],
-    ["fillFaceOff", 3],
-  ].forEach(([key, val]) => {
-    const opt = $("fillFaces")?.querySelector(`option[value="${val}"]`);
-    if (opt) opt.textContent = tr(key);
-  });
 }
 
 function configToForm() {
   formSyncPause++;
   const cfg = normalizeConfig(currentConfig);
   const d = cfg.display;
-  const fill = cfg.fill;
   $("ssid").value = cfg.wifi.ssid || "";
   $("wifiPass").value = cfg.wifi.pass || "";
   $("apPass").value = cfg.hotspot.pass || "";
@@ -518,7 +352,6 @@ function configToForm() {
   $("camera").value = String(d.camera ?? 1);
   $("advancedCameraCheck").checked = !!d.advancedCamera;
   $("hideCameraNumberCheck").checked = !!d.hideCameraNumber || !!d.advancedCamera;
-  $("talentFillAssistCheck").checked = !!d.talentFillAssist;
   syncCameraFlags();
 
   $("camTextBrightness").value = String(d.camTextBrightness ?? 5);
@@ -530,13 +363,6 @@ function configToForm() {
   $("screenSwap").value = d.screenSwap ? "1" : "0";
   updateScreenSwapButton();
 
-  $("fillBrightness").value = String(fill.brightness ?? 50);
-  $("fillFaces").value = String(fill.faces ?? 2);
-  $("fillMode").value = String(fill.mode ?? 0);
-  populateFillSelects();
-  $("fillColour").value = String(fill.colour ?? 0);
-  $("fillFx").value = String(fill.fx ?? 0);
-  syncFillModeUi();
   updateBrightnessOutputs();
   updateConnectivityTiles();
   applyPasswordVisibility();
@@ -563,14 +389,6 @@ function syncFormToConfig() {
   d.screenSwap = $("screenSwap").value === "1";
   d.hideCameraNumber = $("hideCameraNumber").value === "1";
   d.advancedCamera = $("advancedCamera").value === "1";
-  d.talentFillAssist = $("talentFillAssist").value === "1";
-
-  const fill = cfg.fill;
-  fill.brightness = Number($("fillBrightness").value) || 0;
-  fill.faces = Number($("fillFaces").value) || 0;
-  fill.mode = Number($("fillMode").value) || 0;
-  fill.colour = Number($("fillColour").value) || 0;
-  fill.fx = Number($("fillFx").value) || 0;
 
   currentConfig = cfg;
   $("fileMeta").textContent = exportFilename(cfg);
@@ -595,7 +413,6 @@ function renderSummary() {
   const wifi = currentConfig.wifi || {};
   const hotspot = currentConfig.hotspot || {};
   const server = currentConfig.server || {};
-  const fill = currentConfig.fill || {};
 
   const rows = [
     [tr("firmware"), currentConfig.firmware || tr("notSet")],
@@ -608,10 +425,6 @@ function renderSummary() {
     [tr("screenSwap"), boolLabel(!!d.screenSwap)],
     [tr("hideCam"), boolLabel(!!d.hideCameraNumber)],
     [tr("advancedCam"), boolLabel(!!d.advancedCamera)],
-    [tr("talentFill"), boolLabel(!!d.talentFillAssist)],
-    [tr("fillBrightness"), fill.brightness != null ? `${fill.brightness}%` : tr("notSet")],
-    [tr("fillFacesSummary"), fillFaceLabel(fill.faces)],
-    [tr("fillModeSummary"), fillModeLabel(fill.mode)],
   ];
 
   for (const [label, value, secret] of rows) {
@@ -748,20 +561,13 @@ function initFormHandlers() {
     if (e.target.matches('input[type="range"]')) updateBrightnessOutputs();
     onFormChange();
   });
-  $("settingsPanel").addEventListener("change", (e) => {
-    if (e.target.id === "fillMode") syncFillModeUi();
-    onFormChange();
-  });
+  $("settingsPanel").addEventListener("change", onFormChange);
 
   $("hideCameraNumberCheck").addEventListener("change", () => {
     syncCameraFlags();
     onFormChange();
   });
   $("advancedCameraCheck").addEventListener("change", () => {
-    syncCameraFlags();
-    onFormChange();
-  });
-  $("talentFillAssistCheck").addEventListener("change", () => {
     syncCameraFlags();
     onFormChange();
   });
@@ -847,7 +653,6 @@ $("newConfigBtn").addEventListener("click", () => {
 });
 initTheme();
 initLang();
-populateFillSelects();
 initFormHandlers();
 applyI18n();
 setConfig(defaultConfig(), null);

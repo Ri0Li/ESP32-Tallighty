@@ -66,4 +66,3 @@
   color: var(--muted);
   margin-top: calc(var(--u) * .6);
 }
-#fillBrightness { height: calc(var(--u) * 6); min-height: calc(var(--u) * 6); padding: 0; }
