@@ -35,31 +35,17 @@
       <section class="block glass" id="fillFacesBlock">
         <h2 data-i="fillFaces">Faces</h2>
         <div class="fill-faces" id="fillFacesSection" role="group" data-aria="fillFaces" aria-label="Faces">
-          <div class="fill-face">
-            <div class="pill" id="fillBrightPillOp" style="--v:100">
-              <div class="fill"></div>
-              <span class="cap" id="fillBrightOpLabel" data-i="fillBrightness">Brightness</span>
-              <output id="fillBrightnessOpValue">100%</output>
-              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg></span>
-              <input id="fillBrightness" name="fill_brightness" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightOpLabel">
-            </div>
-            <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
-              <span class="lbl" data-i="cameraFace">Operator</span>
-            </button>
-          </div>
-          <div class="fill-face">
-            <div class="pill" id="fillBrightPillTal" style="--v:100">
-              <div class="fill"></div>
-              <span class="cap" id="fillBrightTalLabel" data-i="fillBrightness">Brightness</span>
-              <output id="fillBrightnessTalValue">100%</output>
-              <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg></span>
-              <input id="fillBrightnessTal" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightTalLabel">
-            </div>
-            <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
-              <span class="lbl" data-i="talentFace">Talent</span>
-            </button>
-          </div>
+          <button type="button" class="tile on" id="fillFaceOp" data-aria="fillFaceOperator" aria-pressed="true">
+            <span class="lbl" data-i="cameraFace">Operator</span>
+          </button>
+          <button type="button" class="tile on" id="fillFaceTalentBtn" data-aria="fillFaceTalent" aria-pressed="true">
+            <span class="lbl" data-i="talentFace">Talent</span>
+          </button>
         </div>
+        <label class="hsl-row">
+          <span class="hsl-meta"><span id="fillBrightLabel" data-i="fillBrightness">Brightness</span><output id="fillBrightnessValue">100%</output></span>
+          <input id="fillBrightness" name="fill_brightness" class="hsl-line" type="range" min="0" max="100" value="100" aria-labelledby="fillBrightLabel">
+        </label>
       </section>
 
       <section class="block glass" id="fillModeSection">
@@ -76,7 +62,11 @@
           <div id="fillColourSwatch" class="colour-swatch" role="img" data-i="fillColourPreview" aria-label="Colour preview"></div>
           <p class="colour-rgb" id="fillColourRgb" aria-live="polite">RGB 255 · 255 · 255</p>
         </div>
-        <div class="hsl-rows">
+        <div class="mode-switch glass colour-space" role="group" data-aria="colourSpace" aria-label="Colour space">
+          <button type="button" class="mode-switch-btn on" id="colourSpaceHsl" data-i="colourSpaceHsl" aria-pressed="true">HSL</button>
+          <button type="button" class="mode-switch-btn" id="colourSpaceRgb" data-i="colourSpaceRgb" aria-pressed="false">RGB</button>
+        </div>
+        <div class="hsl-rows" id="hslRows">
           <label class="hsl-row">
             <span class="hsl-meta"><span id="fillHueLabel" data-i="fillHue">Hue</span><output id="fillHueValue">0°</output></span>
             <input id="fillHue" class="hsl-line" type="range" min="0" max="360" value="0" aria-labelledby="fillHueLabel">
@@ -90,21 +80,29 @@
             <input id="fillLight" class="hsl-line" type="range" min="0" max="100" value="100" aria-labelledby="fillLightLabel">
           </label>
         </div>
+        <div class="hsl-rows" id="rgbRows" hidden>
+          <label class="hsl-row">
+            <span class="hsl-meta"><span id="fillRedLabel" data-i="fillRed">Red</span><output id="fillRedValue">255</output></span>
+            <input id="fillRed" class="hsl-line" type="range" min="0" max="255" value="255" aria-labelledby="fillRedLabel">
+          </label>
+          <label class="hsl-row">
+            <span class="hsl-meta"><span id="fillGreenLabel" data-i="fillGreen">Green</span><output id="fillGreenValue">255</output></span>
+            <input id="fillGreen" class="hsl-line" type="range" min="0" max="255" value="255" aria-labelledby="fillGreenLabel">
+          </label>
+          <label class="hsl-row">
+            <span class="hsl-meta"><span id="fillBlueLabel" data-i="fillBlue">Blue</span><output id="fillBlueValue">255</output></span>
+            <input id="fillBlue" class="hsl-line" type="range" min="0" max="255" value="255" aria-labelledby="fillBlueLabel">
+          </label>
+        </div>
       </section>
 
       <section class="block glass" id="fillFxSection" hidden>
         <h2 data-i="fillFx">Effect</h2>
         <div class="field"><select id="fillFx" name="fill_fx" data-aria="fillFx" aria-label="Effect"></select></div>
-        <p class="face-title" id="fillFxSpeedTitle" data-i="fillFxSpeed">FX speed</p>
-        <div class="fill-fx-speed">
-          <div class="pill" id="fillFxSpeedPill" style="--v:50">
-            <div class="fill"></div>
-            <span class="cap" id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span>
-            <output id="fillFxSpeedValue">50%</output>
-            <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11,15H13V9H11V15M9,9H7V15H9V9M15,9V15H17V9H15Z"/></svg></span>
-            <input id="fillFxSpeed" name="fill_fx_speed" type="range" min="0" max="100" value="50" aria-labelledby="fillFxSpeedLabel">
-          </div>
-        </div>
+        <label class="hsl-row">
+          <span class="hsl-meta"><span id="fillFxSpeedLabel" data-i="fillFxSpeed">FX speed</span><output id="fillFxSpeedValue">50%</output></span>
+          <input id="fillFxSpeed" name="fill_fx_speed" class="hsl-line" type="range" min="0" max="100" value="50" aria-labelledby="fillFxSpeedLabel">
+        </label>
       </section>
       <details class="menu glass"><summary><span data-i="buttonsHelp">Manual</span></summary><ul class="help">
         <li data-i="helpFillHold">SET 5s</li><li data-i="helpFillShortSet">SET</li>
@@ -132,6 +130,7 @@
         fillFaceOperator: "Operator", fillFaceTalent: "Talent", fillFaceBoth: "Both", fillFaceOff: "Off",
         fillMode: "Mode", fillModeColour: "Colour", fillModeFx: "FX", fillColour: "Colour", fillFx: "Effect",
         fillHue: "Hue", fillSaturation: "Saturation", fillLightness: "Lightness", fillColourPreview: "Colour preview",
+        colourSpaceHsl: "HSL", colourSpaceRgb: "RGB", fillRed: "Red", fillGreen: "Green", fillBlue: "Blue",
         fillFxSpeed: "FX speed",
         fillFxBreathe: "Breathe", fillFxColourWash: "Colour wash", fillFxStrobe: "Strobe", fillFxPulse: "Pulse",
         fillFxLightning: "Lightning", fillFxFire: "Fire", fillFxCandle: "Candle", fillFxPaparazzi: "Paparazzi",
@@ -153,6 +152,7 @@
         fillFaceOperator: "操作員", fillFaceTalent: "人才面", fillFaceBoth: "兩面", fillFaceOff: "關",
         fillMode: "模式", fillModeColour: "顏色", fillModeFx: "效果", fillColour: "顏色", fillFx: "效果",
         fillHue: "色調", fillSaturation: "飽和度", fillLightness: "明度", fillColourPreview: "顏色預覽",
+        colourSpaceHsl: "HSL", colourSpaceRgb: "RGB", fillRed: "紅", fillGreen: "綠", fillBlue: "藍",
         fillFxSpeed: "效果速度",
         fillFxBreathe: "呼吸", fillFxColourWash: "幻彩", fillFxStrobe: "頻閃", fillFxPulse: "脈搏",
         fillFxLightning: "閃電", fillFxFire: "火焰", fillFxCandle: "蠟燭", fillFxPaparazzi: "狗仔閃光",
@@ -193,8 +193,10 @@
       if (lbl) lbl.textContent = msg; else btn.textContent = msg;
       if (ms) setTimeout(() => { if (lbl) lbl.textContent = tr("saveFill"); else btn.textContent = tr("saveFill"); }, ms);
     };
-    const fillRangeIds = ["fillBrightness", "fillBrightnessTal", "fillFxSpeed"];
+    const fillRangeIds = ["fillBrightness", "fillFxSpeed"];
     const fillHslRangeIds = ["fillHue", "fillSat", "fillLight"];
+    const fillRgbRangeIds = ["fillRed", "fillGreen", "fillBlue"];
+    let colourSpace = "hsl";
     const hslToRgb = (h, s, l) => {
       h = ((h % 360) + 360) % 360;
       s /= 100; l /= 100;
@@ -268,16 +270,44 @@
       }
       updateColourUi();
     };
+    const syncColourSpaceUi = () => {
+      const rgb = colourSpace === "rgb";
+      $("hslRows").hidden = rgb;
+      $("rgbRows").hidden = !rgb;
+      $("colourSpaceHsl").classList.toggle("on", !rgb);
+      $("colourSpaceRgb").classList.toggle("on", rgb);
+      $("colourSpaceHsl").setAttribute("aria-pressed", rgb ? "false" : "true");
+      $("colourSpaceRgb").setAttribute("aria-pressed", rgb ? "true" : "false");
+    };
     const updateColourUi = () => {
-      const h = +$("fillHue").value, s = +$("fillSat").value, l = +$("fillLight").value;
-      const [r, g, b] = hslToRgb(h, s, l);
+      let h, s, l, r, g, b;
+      if (colourSpace === "rgb") {
+        r = +$("fillRed").value; g = +$("fillGreen").value; b = +$("fillBlue").value;
+        [h, s, l] = rgbToHsl(r, g, b);
+        $("fillHue").value = h; $("fillSat").value = s; $("fillLight").value = l;
+      } else {
+        h = +$("fillHue").value; s = +$("fillSat").value; l = +$("fillLight").value;
+        [r, g, b] = hslToRgb(h, s, l);
+        $("fillRed").value = r; $("fillGreen").value = g; $("fillBlue").value = b;
+      }
       $("fillRgbR").value = r; $("fillRgbG").value = g; $("fillRgbB").value = b;
-      const css = `hsl(${h}, ${s}%, ${l}%)`;
+      const css = `rgb(${r}, ${g}, ${b})`;
       $("fillColourSwatch").style.background = css;
       $("fillColourRgb").textContent = `RGB ${r} · ${g} · ${b}`;
       $("fillHueValue").textContent = h + "°";
       $("fillSatValue").textContent = s + "%";
       $("fillLightValue").textContent = l + "%";
+      $("fillRedValue").textContent = String(r);
+      $("fillGreenValue").textContent = String(g);
+      $("fillBlueValue").textContent = String(b);
+      $("fillSat").style.setProperty("--hsl-track", `linear-gradient(to right, hsl(${h}, 0%, ${l}%), hsl(${h}, 100%, ${l}%))`);
+      $("fillLight").style.setProperty("--hsl-track", `linear-gradient(to right, #000, hsl(${h}, ${s}%, 50%), #fff)`);
+      $("fillRed").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(0,${g},${b}), rgb(255,${g},${b}))`);
+      $("fillGreen").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(${r},0,${b}), rgb(${r},255,${b}))`);
+      $("fillBlue").style.setProperty("--hsl-track", `linear-gradient(to right, rgb(${r},${g},0), rgb(${r},${g},255))`);
+      const level = `linear-gradient(to right, #000, ${css})`;
+      $("fillBrightness").style.setProperty("--hsl-track", level);
+      $("fillFxSpeed").style.setProperty("--hsl-track", level);
     };
     const isLocalPortal = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     const portalModeDest = fill =>
@@ -309,54 +339,10 @@
       if (isLocalPortal()) location.assign(dest);
       portalModeBusy[target] = false;
     };
-    const syncFillBrightnessUi = v => {
-      const s = String(v);
-      $("fillBrightnessOpValue").textContent = s + "%";
-      $("fillBrightnessTalValue").textContent = s + "%";
-      $("fillBrightPillOp").style.setProperty("--v", s);
-      $("fillBrightPillTal").style.setProperty("--v", s);
-      if ($("fillBrightness").value !== s) $("fillBrightness").value = s;
-      if ($("fillBrightnessTal").value !== s) $("fillBrightnessTal").value = s;
-    };
     const updateFillOutputs = () => {
-      syncFillBrightnessUi($("fillBrightness").value);
-      const fxEl = $("fillFxSpeed");
-      $("fillFxSpeedValue").textContent = fxEl.value + "%";
-      $("fillFxSpeedPill").style.setProperty("--v", fxEl.value);
-    };
-    const bindBrightPill = wrap => {
-      const input = wrap.querySelector("input[type=range]");
-      let dragging = false;
-      const setFromY = y => {
-        const r = wrap.getBoundingClientRect(),
-          t = Math.min(1, Math.max(0, 1 - (y - r.top) / r.height)),
-          v = Math.round(t * 100);
-        if (+input.value !== v) {
-          input.value = v;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      };
-      wrap.addEventListener("pointerdown", e => {
-        dragging = true;
-        wrap.setPointerCapture(e.pointerId);
-        setFromY(e.clientY);
-      });
-      wrap.addEventListener("pointermove", e => {
-        if (dragging) setFromY(e.clientY);
-      });
-      const end = () => { dragging = false; };
-      wrap.addEventListener("pointerup", end);
-      wrap.addEventListener("pointercancel", end);
-      wrap.addEventListener("keydown", e => {
-        let v = +input.value;
-        if (e.key === "ArrowUp" || e.key === "ArrowRight") v += 5;
-        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") v -= 5;
-        else return;
-        e.preventDefault();
-        input.value = Math.min(100, Math.max(0, v));
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      wrap.tabIndex = 0;
+      $("fillBrightnessValue").textContent = $("fillBrightness").value + "%";
+      $("fillFxSpeedValue").textContent = $("fillFxSpeed").value + "%";
+      updateColourUi();
     };
     const populateFillSelects = () => {
       const fx = $("fillFx");
@@ -411,23 +397,16 @@
         .then(r => r.text().then(t => feedback(b, r.ok ? tr("saved") : (t || tr("failed")), r.ok ? 4000 : 5000)))
         .catch(() => feedback(b, tr("failed"))).finally(() => { b.disabled = false; });
     };
-    bindBrightPill($("fillBrightPillOp"));
-    bindBrightPill($("fillBrightPillTal"));
-    bindBrightPill($("fillFxSpeedPill"));
     $("fillForm").oninput = e => {
-      if (fillHslRangeIds.includes(e.target.id)) {
-        updateColourUi();
-        schedulePreview();
-      } else if (fillRangeIds.includes(e.target.id)) {
-        if (e.target.id === "fillBrightnessTal") {
-          $("fillBrightness").value = e.target.value;
-        } else if (e.target.id === "fillBrightness") {
-          $("fillBrightnessTal").value = e.target.value;
-        }
+      if (fillHslRangeIds.includes(e.target.id) || fillRgbRangeIds.includes(e.target.id) || fillRangeIds.includes(e.target.id)) {
+        if (fillRgbRangeIds.includes(e.target.id)) colourSpace = "rgb";
+        if (fillHslRangeIds.includes(e.target.id)) colourSpace = "hsl";
         updateFillOutputs();
         schedulePreview();
       }
     };
+    $("colourSpaceHsl").onclick = e => { e.preventDefault(); colourSpace = "hsl"; syncColourSpaceUi(); updateColourUi(); };
+    $("colourSpaceRgb").onclick = e => { e.preventDefault(); colourSpace = "rgb"; syncColourSpaceUi(); updateColourUi(); };
     const toggleFillFace = which => {
       const opBtn = $("fillFaceOp"), talBtn = $("fillFaceTalentBtn");
       const opOn = which === "op" ? !opBtn.classList.contains("on") : opBtn.classList.contains("on");
@@ -468,6 +447,7 @@
     }
     try { $("language").value = localStorage.getItem("tl-lang") || "en"; } catch (e) {}
     syncFillFaceToggles();
+    syncColourSpaceUi();
     translate();
     updateColourUi();
     updateFillOutputs();
