@@ -1,6 +1,0 @@
-node_modules/
-.wrangler/
-dist/
-.deploy/
-.DS_Store
-bins/*.bin

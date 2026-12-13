@@ -1,8 +1,0 @@
-node_modules
-.wrangler
-package.json
-package-lock.json
-wrangler.jsonc
-.gitignore
-.assetsignore
-*.md
