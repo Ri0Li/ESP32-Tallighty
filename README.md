@@ -9,9 +9,7 @@ ESP32 Tallighty is a wireless tally light for live production. It connects to [T
 - Captive portal for Wi‑Fi and server settings
 - Export / upload JSON to clone settings; the [config site](web-config/) edits that JSON only
 - Wi‑Fi OTA for firmware and the setup UI (LittleFS)
-- Swap camera / talent screen sides
-
-Hold **SET** for about 5 seconds to switch **Tally** and **Fill light**. The portal and the config site do not switch mode.
+- Operator and talent faces, with the camera number on by default
 
 ## Hardware
 
@@ -50,15 +48,17 @@ pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
 
 Erase NVS only (PlatformIO's Python, not `pio pkg exec esptool.py`): `~/.platformio/penv/bin/python -m esptool --chip esp32c3 erase-region 0x9000 0x5000`
 
-Whole flash, then `upload` and `uploadfs`: `cd firmware && pio run -c platformio.c3-mini.ini -e c3-mini -t erase`. XIAO: `cd firmware && pio run -e esp32-c3-devkitm-1 -t erase`. A wipe restores password `tsXXXXXX`; the name `Tallighty-Setup-XXXXXX` stays (chip MAC). **UP** + **DOWN** ~3s does the same without USB.
+Whole flash, then `upload` and `uploadfs`: `cd firmware && pio run -c platformio.c3-mini.ini -e c3-mini -t erase`. XIAO: `cd firmware && pio run -e esp32-c3-devkitm-1 -t erase`. A wipe clears the portal password. The hotspot name returns to `Tally-` plus the last 3 digits of the MAC. **UP** + **DOWN** together does the same without USB: the faces flash white, then the unit restarts. There is no countdown.
 
 ## Setup
 
-Join `Tallighty-Setup-XXXXXX` (password `ts` + those six digits; change it under **Hotspot**). Open `http://192.168.4.1` (fill light: `/fill`). Set Wi‑Fi and the Tally Arbiter IP, then assign the listener to a camera.
+The hotspot is an open network named `Tally-` plus the last 3 digits of the MAC, for example `Tally-042`. Join it and open `http://192.168.4.1`. The first visit sets this unit’s portal password, Wi‑Fi, and the Tally Arbiter address. Later visits ask for that password. The hotspot itself has no password.
+
+If nobody is connected to the hotspot for 5 minutes, it turns off. Hold **SET** until the outer ring completes to turn it on again.
 
 ## Config
 
-**Export** in the portal downloads `tallighty-config-XXXXXX.json` (Wi‑Fi, hotspot password, server, display, fill light — passwords included). **Upload** restores it (`POST /config/import`). `listener_id` is not exported; each chip keeps its own.
+**Export** in the portal downloads `tallighty-config-XXX.json` (Wi‑Fi, server, display, and the hotspot name). The file includes the Wi‑Fi password. It does not include the portal password. **Upload** restores it (`POST /config/import`). The hotspot name in the file is ignored, so cloned units do not all advertise the same name. `listener_id` is not exported; each chip keeps its own.
 
 Plug in the ESP32-C3 over USB, then:
 
@@ -77,33 +77,21 @@ To apply that file over USB, the script copies it to `firmware/data/import-confi
 
 That staging file is gitignored. Do not commit it.
 
-[`web-config/`](web-config/) edits the same JSON (Wi‑Fi, display, fill light). It does not flash firmware or switch Fill light and Tally — hold **SET** on the device for that. Deploy notes: [`web-config/README.md`](web-config/README.md).
+[`web-config/`](web-config/) edits the same JSON (Wi‑Fi, server, display, hotspot name). It does not flash firmware. Deploy notes: [`web-config/README.md`](web-config/README.md).
 
 ## Controls
 
-Hold **SET** for about 5 seconds to switch **Tally** and **Fill light**. Hold **UP** + **DOWN** for about 3 seconds for factory reset (matrices pulse red, then solid red, then reboot).
-
-**Tally**
+The PCB is mounted upside down. Short **UP** lowers the camera number. Short **DOWN** raises it. Numbers run from 1 to 9 and do not wrap.
 
 | Action | How |
 |--------|-----|
-| Camera ±1 | Short **UP** / **DOWN** |
-| Rotate ±90° | Double-click **UP** / **DOWN** |
-| Hide / show camera number | Short **SET** |
-| Flip Operator / Talent screens | Double-click **SET** |
-| Toggle setup hotspot | Hold **UP** or **DOWN** ~1.5s |
-| Brightness | Portal **Brightness** sliders (operator / talent text and background) |
+| Camera −1 | Short **UP** |
+| Camera +1 | Short **DOWN** |
+| Next brightness preset | Short **SET** |
+| Toggle hotspot | Hold **SET** until the outer ring finishes growing or shrinking |
+| Factory reset | **UP** + **DOWN** together (white flash, no countdown) |
 
-**Fill light**
-
-| Action | How |
-|--------|-----|
-| Lit faces | Short **SET**: both → Talent → Operator → off |
-| Brightness | Hold **UP** / **DOWN** (0–100%, full range; tally brightness tops out near 60%) |
-| Colour | Short **UP** / **DOWN** (white, warm white, red, orange, yellow, green, cyan, blue, magenta) |
-| Back to Tally | Hold **SET** ~5s |
-
-Effects are set in the portal or JSON only: breathe, colour wash, strobe, pulse, lightning, fire, candle, paparazzi, police, ambulance. They keep the selected colour, except police, ambulance, and colour wash.
+Hide or show the number, rotation, and swapping the two faces are in the portal. Three brightness presets share one mix: the operator face stays dimmer than the talent face, and the number stays brighter than the background. The portal sliders set that mix at the brightest preset.
 
 ## Feedback
 

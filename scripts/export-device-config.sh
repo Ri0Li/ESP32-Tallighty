@@ -14,8 +14,7 @@ import accepts it.
 
 Plug in the ESP32-C3 with a USB cable. The script opens the USB serial
 port at 115200, sends the line "export", and saves the JSON line the
-firmware prints. It does not join the setup hotspot, and it does not
-change Fill/Tally mode.
+firmware prints. It does not join the setup hotspot.
 
 Options:
   -p, --port PORT    USB serial device (default: the only /dev/cu.usbmodem* port)
@@ -24,8 +23,9 @@ Options:
                      Not used unless you pass this flag.
   -h, --help         Show this help
 
-The file includes Wi-Fi and hotspot passwords. On success the script prints
-the output path and replaces that file if it already exists.
+The file includes the Wi-Fi password. It records the hotspot name, but a
+light ignores that name on import. The hotspot has no password. On success
+the script prints the output path and replaces that file if it already exists.
 
 Examples:
   ./scripts/export-device-config.sh
