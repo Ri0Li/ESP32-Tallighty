@@ -1,120 +1,207 @@
 #!/usr/bin/env python3
-"""Serve firmware/data fill portal on localhost with stub fill APIs."""
+"""Serve the Tallighty captive portal on localhost with stub device APIs."""
 from __future__ import annotations
 
 import json
-import sys
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote_plus, urlparse
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent / "firmware" / "data"
 PORT = 8765
 
 STATE = {
-    "fillBrightness": 100,
-    "fillFaces": 2,
-    "fillMode": 0,
-    "fillColour": 0,
-    "fillRgbR": 255,
-    "fillRgbG": 255,
-    "fillRgbB": 255,
-    "fillFx": 0,
-    "fillFxSpeed": 50,
-    "fillActive": True,
-    "version": "dev",
-    "apSuffix": "dev",
+    "hasPassword": False,
+    "password": "",
+    "authed": True,
+    "camera": 1,
+    "ssid": "",
+    "wifiPass": "",
+    "server": "",
+    "camTextBrightness": 40,
+    "camBgBrightness": 15,
+    "talTextBrightness": 75,
+    "talBgBrightness": 32,
+    "brightnessPreset": 1,
+    "rotation": 0,
+    "screenSwap": False,
+    "hideCameraNumber": False,
+    "apSsid": "Tally-042",
+    "factorySsid": "Tally-042",
+    "stationIp": "192.168.1.50",
 }
 
 
-def apply_form(body: str) -> None:
-    data = parse_qs(body, keep_blank_values=True)
-    for key, vals in data.items():
-        if not vals:
-            continue
-        v = unquote_plus(vals[0])
-        if key == "fill_brightness":
-            STATE["fillBrightness"] = int(v)
-        elif key == "fill_faces":
-            STATE["fillFaces"] = int(v)
-        elif key == "fill_mode":
-            STATE["fillMode"] = int(v)
-        elif key == "fill_fx":
-            STATE["fillFx"] = int(v)
-        elif key == "fill_fx_speed":
-            STATE["fillFxSpeed"] = int(v)
-        elif key == "fill_rgb_r":
-            STATE["fillRgbR"] = int(v)
-        elif key == "fill_rgb_g":
-            STATE["fillRgbG"] = int(v)
-        elif key == "fill_rgb_b":
-            STATE["fillRgbB"] = int(v)
+def form(body: bytes) -> dict:
+    parsed = parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True)
+    return {key: values[-1] if values else "" for key, values in parsed.items()}
 
 
-class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(ROOT), **kwargs)
-
+class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        print("[portal]", fmt % args, flush=True)
+
+    def send_json(self, payload, status=200) -> None:
+        raw = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def send_text(self, text, status=200) -> None:
+        raw = text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
-        if path == "/fill-state":
-            payload = json.dumps(STATE).encode("utf-8")
+        if path == "/session":
+            authed = (not STATE["hasPassword"]) or ("tl=ok" in self.headers.get("Cookie", ""))
+            self.send_json({"hasPassword": STATE["hasPassword"], "authed": authed})
+            return
+        if path == "/display-state":
+            authed = (not STATE["hasPassword"]) or ("tl=ok" in self.headers.get("Cookie", ""))
+            if STATE["hasPassword"] and not authed:
+                self.send_json({"locked": True, "hasPassword": True})
+                return
+            self.send_json({
+                "locked": False,
+                "hasPassword": STATE["hasPassword"],
+                "camera": STATE["camera"],
+                "cameraMin": 1,
+                "cameraMax": 9,
+                "ssid": STATE["ssid"],
+                "server": STATE["server"],
+                "camTextBrightness": STATE["camTextBrightness"],
+                "camBgBrightness": STATE["camBgBrightness"],
+                "talTextBrightness": STATE["talTextBrightness"],
+                "talBgBrightness": STATE["talBgBrightness"],
+                "brightnessPreset": STATE["brightnessPreset"],
+                "presetScales": [30, 60, 100],
+                "rotation": STATE["rotation"],
+                "screenSwap": STATE["screenSwap"],
+                "hideCameraNumber": STATE["hideCameraNumber"],
+                "version": "dev",
+                "apSsid": STATE["apSsid"],
+                "factorySsid": STATE["factorySsid"],
+                "apSuffix": "042",
+                "stationConnected": True,
+                "stationIp": STATE["stationIp"],
+            })
+            return
+        if path == "/scan":
+            self.send_json({"networks": ["Studio", "Gallery"]})
+            return
+        if path == "/devices":
+            self.send_json([
+                {"id": "cam1", "name": "Cam 1", "number": 1},
+                {"id": "cam2", "name": "Cam 2", "number": 2},
+            ])
+            return
+        if path == "/config/export":
+            body = json.dumps({"format": "tallighty-config", "version": 2, "wifi": {"ssid": STATE["ssid"], "pass": STATE["wifiPass"]}, "hotspot": {"ssid": STATE["apSsid"]}, "server": {"ip": STATE["server"]}}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(payload)
+            self.wfile.write(body)
             return
-        if path == "/":
-            self.send_response(302)
-            self.send_header("Location", "/index.html")
-            self.end_headers()
+        rel = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
+        file_path = (ROOT / rel).resolve()
+        if not str(file_path).startswith(str(ROOT)) or not file_path.is_file():
+            self.send_text("Not found.", 404)
             return
-        if path == "/fill":
-            self.send_response(302)
-            self.send_header("Location", "/fill.html")
-            self.end_headers()
-            return
-        super().do_GET()
+        data = file_path.read_bytes()
+        kind = "text/css; charset=utf-8" if file_path.suffix == ".css" else "text/html; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
-        length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(length).decode("utf-8", errors="replace")
-        if path in ("/mode/fill/enter", "/mode/fill/exit"):
-            STATE["fillActive"] = path == "/mode/fill/enter"
-            payload = json.dumps({"fillActive": STATE["fillActive"]}).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-            return
-        if path in ("/preview-fill", "/save-fill"):
-            try:
-                apply_form(body)
-            except (ValueError, TypeError):
-                self.send_error(400, "Invalid form")
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        raw = self.rfile.read(length)
+        fields = form(raw)
+        if path == "/portal-login":
+            if fields.get("pass") != STATE["password"]:
+                self.send_text("Wrong password.", 401)
                 return
-            text = b"Fill preview updated." if path == "/preview-fill" else b"Fill settings saved."
             self.send_response(200)
-            self.send_header("Content-Type", "text/plain")
-            self.send_header("Content-Length", str(len(text)))
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Set-Cookie", "tl=ok; Path=/")
+            body = b"OK"
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(text)
+            self.wfile.write(body)
             return
-        self.send_error(404)
+        if path == "/portal-password":
+            if fields.get("pass") != fields.get("pass2"):
+                self.send_text("Use 4–32 characters, typed the same way twice.", 400)
+                return
+            STATE["password"] = fields["pass"]
+            STATE["hasPassword"] = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Set-Cookie", "tl=ok; Path=/")
+            body = "Password saved.".encode()
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/reset-rotation":
+            STATE["rotation"] = 0
+            STATE["screenSwap"] = False
+            self.send_text("Rotation reset.")
+            return
+        if path == "/save-wifi":
+            STATE["ssid"] = fields.get("ssid", "")
+            STATE["wifiPass"] = fields.get("pass", "")
+            self.send_text("Wi-Fi settings saved. Reconnecting...")
+            return
+        if path == "/save-server":
+            STATE["server"] = fields.get("server", "")
+            self.send_text("Tally server setting saved.")
+            return
+        if path == "/save-hotspot":
+            STATE["apSsid"] = fields.get("ap_ssid", STATE["apSsid"])
+            self.send_text("Hotspot name saved.")
+            return
+        if path in ("/preview-display", "/save-display"):
+            STATE["camera"] = int(fields.get("camera") or STATE["camera"])
+            STATE["brightnessPreset"] = int(fields.get("brightness_preset") or STATE["brightnessPreset"])
+            STATE["hideCameraNumber"] = fields.get("hide_camera_number") == "1"
+            STATE["rotation"] = int(fields.get("rotation") or 0)
+            STATE["screenSwap"] = fields.get("screen_swap") == "1"
+            for key, form_key in (
+                ("camTextBrightness", "cam_text_brightness"),
+                ("camBgBrightness", "cam_bg_brightness"),
+                ("talTextBrightness", "tal_text_brightness"),
+                ("talBgBrightness", "tal_bg_brightness"),
+            ):
+                if form_key in fields:
+                    STATE[key] = int(fields[form_key])
+            self.send_text("Display settings saved." if path == "/save-display" else "Display preview updated.")
+            return
+        if path == "/config/import":
+            self.send_text("Config imported.")
+            return
+        if path == "/reset-all-settings":
+            STATE["hasPassword"] = False
+            STATE["password"] = ""
+            self.send_text("Settings cleared. Restarting...")
+            return
+        self.send_text("Not found.", 404)
 
 
 def main() -> None:
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else PORT
-    server = HTTPServer(("0.0.0.0", port), Handler)
-    base = f"http://127.0.0.1:{port}"
-    print(f"Portal dev server: tally {base}/index.html  fill {base}/fill.html", flush=True)
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    print(f"Portal preview: http://127.0.0.1:{PORT}/", flush=True)
     server.serve_forever()
 
 

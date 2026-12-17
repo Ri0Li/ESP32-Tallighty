@@ -10,9 +10,10 @@
 #include <DNSServer.h>
 #include <LittleFS.h>
 #include <Update.h>
+#include <esp_system.h>
 
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.2.0"
 #endif
 
 #define PIN_BUTTON_UP   0
@@ -20,24 +21,29 @@
 #define PIN_BUTTON_DOWN 3
 #define DATA_PIN_CAMERA 21
 #define DATA_PIN_TALENT 20
-#define AP_SSID_PREFIX "Tallighty-Setup-"
-// Pre-MAC-suffix units stored this fixed SoftAP password in NVS.
-#define AP_PASSWORD_LEGACY_DEFAULT "13051368"
-// Two 8x8 panels, back-to-back, standing upright. r=0 → both GFX 0.
+// Factory hotspot name is Tally- plus the last 3 decimal digits of the MAC.
+#define AP_SSID_PREFIX "Tally-"
+// Two 8x8 panels, back-to-back. r=0 → both GFX 0.
 // Portal rotate uses +r on camera and -r on talent so the sandwich keeps
 // one shared physical bottom (CW on the front is CCW on the back).
+// The PCB is mounted upside down. Button direction is compensated in
+// handleButtons (UP decreases the camera). The operator dot is drawn in
+// the rotated GFX frame, so it stays at the operator's visual bottom-right
+// when rotation makes the number upright.
 #define MATRIX_NATIVE_ROTATION 0
 #define DEFAULT_CAMERA_ROTATION 0
 // SoftAP always uses the classic captive-portal address.
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const IPAddress AP_GW(192, 168, 4, 1);
 static const IPAddress AP_MASK(255, 255, 255, 0);
-// SoftAP SSID / STA hostname share a 6-digit eFuse MAC suffix.
-// Default SoftAP password is "ts" + those digits (8 chars for WPA2).
+// SoftAP SSID / STA hostname share a 3-digit eFuse MAC suffix.
+// The hotspot is an open network. A password is required only for the portal.
 String ap_id_suffix;
+String factory_ap_ssid;
 String ap_ssid;
-String ap_password;
 String device_hostname;
+String portalPassword;
+String portalSessionToken;
 
 Adafruit_NeoMatrix matrixCamera = Adafruit_NeoMatrix(8, 8, DATA_PIN_CAMERA,
   NEO_MATRIX_TOP     + NEO_MATRIX_RIGHT +
@@ -54,16 +60,14 @@ Preferences preferences;
 
 bool captivePortalActive = false;
 bool configWebServerActive = false;
-bool hotspotUserDenied = false;
+// Idle timeout, or a finished hold-to-off, keeps the hotspot from restarting
+// until the user holds SET or a new setup/fault begins.
+bool hotspotIdleSuppressed = false;
 bool apManualHold = false;
-// Fill-exit can keep SoftAP up through the radio handoff. The portal does not request that exit.
-bool portalSessionHold = false;
-unsigned long fillExitStaAtMs = 0;
-// Fill enter used to drop STA inside the same moment the panels go bright.
-// That radio change, on top of the fill current, is deferred.
-unsigned long fillStaDropAtMs = 0;
+unsigned long hotspotIdleSinceMs = 0;
 unsigned long portalLastStartAttemptMs = 0;
 const unsigned long PORTAL_START_RETRY_MS = 5000;
+const unsigned long HOTSPOT_IDLE_MS = 5UL * 60UL * 1000UL;
 
 String wifi_ssid;
 String wifi_password;
@@ -91,89 +95,87 @@ unsigned long wifiLastRetryMs = 0;
 const unsigned long WIFI_CONNECT_TIMEOUT_MS = 20000;
 const unsigned long WIFI_RETRY_INTERVAL_MS = 30000;
 
-const unsigned long BUTTON_DOUBLE_MS = 500;
-// Short debounce so a quick press-release-press still registers as two clicks.
-const unsigned long BUTTON_CLICK_DEBOUNCE_MS = 20;
-const unsigned long OP_SWAP_FEEDBACK_MS = 1500;
+const unsigned long BUTTON_DEBOUNCE_MS = 25;
+// A tap cycles brightness. A longer press grows the hotspot ring and only
+// toggles if the hold finishes. The ring stays still during a tap.
+const unsigned long SET_TAP_MAX_MS = 350;
+const unsigned long HOTSPOT_HOLD_MS = 1200;
+const unsigned long HOTSPOT_REVERT_MS = 220;
+// Both buttons together. Long enough to ignore a one-frame glitch, with no
+// on-screen countdown.
+const unsigned long FACTORY_RESET_COMBO_MS = 300;
 const int CAMERA_NUM_MIN = 1;
-const int CAMERA_NUM_NORMAL_MAX = 10;
-const int CAMERA_NUM_ADVANCED_MAX = 99;
+const int CAMERA_NUM_MAX = 9;
 int targetCameraNum = 1;
 int pendingCameraNum = 1;
-int camTextBrightnessPercent = 5;
-int camBgBrightnessPercent = 5;
-int talTextBrightnessPercent = 5;
-int talBgBrightnessPercent = 5;
-int committedCamTextBrightnessPercent = 5;
-int committedCamBgBrightnessPercent = 5;
-int committedTalTextBrightnessPercent = 5;
-int committedTalBgBrightnessPercent = 5;
+int crossfadeFromNum = 1;
+unsigned long crossfadeStartMs = 0;
+bool crossfadeActive = false;
+const unsigned long CROSSFADE_MS = 320;
+// Reference mix at the bright end of one shared ladder. Presets scale every
+// channel by the same amount, so Operator stays dimmer than Talent and the
+// number stays brighter than the face.
+const int DEFAULT_CAM_TEXT = 40;
+const int DEFAULT_CAM_BG = 15;
+const int DEFAULT_TAL_TEXT = 75;
+const int DEFAULT_TAL_BG = 32;
+const uint8_t PRESET_SCALE_PCT[] = {30, 60, 100};
+const int PRESET_COUNT = 3;
+int camTextBrightnessPercent = DEFAULT_CAM_TEXT;
+int camBgBrightnessPercent = DEFAULT_CAM_BG;
+int talTextBrightnessPercent = DEFAULT_TAL_TEXT;
+int talBgBrightnessPercent = DEFAULT_TAL_BG;
+int committedCamTextBrightnessPercent = DEFAULT_CAM_TEXT;
+int committedCamBgBrightnessPercent = DEFAULT_CAM_BG;
+int committedTalTextBrightnessPercent = DEFAULT_TAL_TEXT;
+int committedTalBgBrightnessPercent = DEFAULT_TAL_BG;
+int brightnessPreset = 1;
 int cameraRotation = DEFAULT_CAMERA_ROTATION;
 bool screensSwapped = false;
 bool hideCameraNumber = false;
-bool advancedCamera = false;
-// Tally mode: Operator keeps tally; Talent face is a white fill light.
-bool talentFillAssist = false;
-// Portal brightness test: red/green tally-style feedback (sliders still apply live).
-bool portalBrightnessTestActive = false;
-// Portal fill-light preview while setup SoftAP is up (not the same as fill-light mode).
-bool portalFillPreviewActive = false;
-unsigned long opSwapFeedbackUntilMs = 0;
-unsigned long opHotspotFeedbackUntilMs = 0;
+unsigned long brightnessBarsStartMs = 0;
+unsigned long brightnessBarsHoldUntilMs = 0;
+unsigned long endStopUntilMs = 0;
+unsigned long swapAnimStartMs = 0;
+bool swapAnimActive = false;
+const unsigned long BRIGHTNESS_BAR_IN_MS = 160;
+const unsigned long BRIGHTNESS_BAR_HOLD_MS = 1100;
+const unsigned long BRIGHTNESS_BAR_OUT_MS = 320;
+const unsigned long ENDSTOP_MS = 420;
+const unsigned long SWAP_FADE_IN_MS = 240;
+const unsigned long SWAP_SHRINK_MS = 900;
+const unsigned long OVERLAY_FADE_MS = 280;
+const unsigned long BOOT_CHASE_MS = 900;
 bool webSocketConfigured = false;
 bool socketBegun = false;
 bool configurationApplyPending = false;
 unsigned long configurationApplyAtMs = 0;
 bool factoryResetPending = false;
 unsigned long factoryResetAtMs = 0;
-const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 1200;
-const unsigned long FACTORY_RESET_BUTTON_HOLD_MS = 3000;
+const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 720;
 unsigned long factoryResetButtonHoldSinceMs = 0;
-const unsigned long FILL_LIGHT_HOLD_MS = 5000;
-// Tally mode: hold UP or DOWN to toggle setup hotspot (Wi‑Fi icon ~1.5s).
-const unsigned long HOTSPOT_BUTTON_HOLD_MS = 1500;
-const unsigned long FILL_BRIGHTNESS_HOLD_MS = 450;
-const unsigned long FILL_BRIGHTNESS_REPEAT_MS = 175;
-const int FILL_BRIGHTNESS_STEP = 5;
-enum FillFaceMask : uint8_t {
-  FILL_FACE_OPERATOR = 0,
-  FILL_FACE_TALENT = 1,
-  FILL_FACE_BOTH = 2,
-  FILL_FACE_OFF = 3
+enum HotspotGesture : uint8_t { HS_IDLE = 0, HS_HOLD = 1, HS_REVERT = 2 };
+enum StatusRingKind : uint8_t { RING_NONE = 0, RING_WIFI = 1, RING_SERVER = 2, RING_LINK = 3 };
+struct RingPx { int8_t x; int8_t y; };
+struct Px { uint8_t r; uint8_t g; uint8_t b; };
+struct DebouncedButton {
+  uint8_t pin;
+  bool down;
+  bool lastReading;
+  unsigned long changedMs;
 };
-// Short SET in fill mode: BOTH → TALENT → OPERATOR → OFF → BOTH…
-static const uint8_t FILL_FACE_NEXT[] = {
-  FILL_FACE_OFF,
-  FILL_FACE_OPERATOR,
-  FILL_FACE_TALENT,
-  FILL_FACE_BOTH,
-};
-enum FillLightMode : uint8_t { FILL_MODE_COLOUR = 0, FILL_MODE_FX = 1 };
-enum FillFx : uint8_t {
-  FILL_FX_BREATHE = 0,
-  FILL_FX_COLOUR_WASH = 1,
-  FILL_FX_STROBE = 2,
-  FILL_FX_PULSE = 3,
-  FILL_FX_LIGHTNING = 4,
-  FILL_FX_FIRE = 5,
-  FILL_FX_CANDLE = 6,
-  FILL_FX_PAPARAZZI = 7,
-  FILL_FX_POLICE = 8,
-  FILL_FX_AMBULANCE = 9
-};
-const uint8_t FILL_COLOUR_COUNT = 9;
-const uint8_t FILL_FX_COUNT = 10;
-bool fillLightActive = false;
-uint8_t fillFaceMask = FILL_FACE_BOTH;
-uint8_t fillMode = FILL_MODE_COLOUR;
-uint8_t fillColourIndex = 0;
-uint8_t fillRed = 255;
-uint8_t fillGreen = 255;
-uint8_t fillBlue = 255;
-uint8_t fillFxIndex = FILL_FX_BREATHE;
-uint8_t fillFxSpeedPct = 50;
-const uint8_t FILL_FX_SPEED_STEP = 10;
-int fillBrightnessPct = 100;
+enum BtnEdge : uint8_t { BTN_NONE = 0, BTN_PRESSED = 1, BTN_RELEASED = 2 };
+HotspotGesture hsGesture = HS_IDLE;
+bool hsHoldTurningOn = false;
+unsigned long hsGestureStartMs = 0;
+uint8_t hsRevertFrom = 0;
+uint8_t hsRevertTo = 0;
+uint8_t displayedHotspot = 0;
+uint8_t hotspotEaseFrom = 0;
+uint8_t lastHotspotTarget = 0;
+unsigned long hotspotEaseMs = 0;
+bool bootChaseDone = false;
+unsigned long bootChaseStartMs = 0;
 bool otaRebootPending = false;
 unsigned long otaRebootAtMs = 0;
 const unsigned long OTA_RESTART_DELAY_MS = 1200;
@@ -184,15 +186,12 @@ static const char *const IMPORT_CONFIG_FAILED_PATH = "/import-config.failed";
 
 bool applyImportedConfig(JsonDocument &doc, String &error);
 void tryImportConfigFromLittleFs();
-unsigned long startupDisplayInitializedMs = 0;
 unsigned long socketStatusDeadlineMs = 0;
 const unsigned long SOCKET_STATUS_TIMEOUT_MS = 10000;
-const unsigned long STARTUP_RGB_TEST_MS = 3000;
-const unsigned long STATUS_PULSE_MS = 4000;
 const unsigned long LINK_DROP_GRACE_MS = 5000;
 
 enum StatusUi {
-  STATUS_BOOT_RGB,
+  STATUS_BOOT,
   STATUS_SETUP,
   STATUS_WIFI_CONNECTING,
   STATUS_SOCKET_CONNECTING,
@@ -202,7 +201,7 @@ enum StatusUi {
   STATUS_TALLY,
   STATUS_TALLY_GRACE
 };
-StatusUi statusUi = STATUS_BOOT_RGB;
+StatusUi statusUi = STATUS_BOOT;
 bool everFullyOk = false;
 bool wifiConnectCycleFailed = false;
 bool socketConnectCycleFailed = false;
@@ -210,7 +209,7 @@ unsigned long linkDropSinceMs = 0;
 
 const char* statusUiName(StatusUi status) {
   switch (status) {
-    case STATUS_BOOT_RGB: return "BOOT_RGB";
+    case STATUS_BOOT: return "BOOT";
     case STATUS_SETUP: return "SETUP";
     case STATUS_WIFI_CONNECTING: return "WIFI_CONNECTING";
     case STATUS_SOCKET_CONNECTING: return "SOCKET_CONNECTING";
@@ -223,10 +222,10 @@ const char* statusUiName(StatusUi status) {
   }
 }
 
-void setHotspotUserDenied(bool denied, const char* reason) {
-  if (hotspotUserDenied == denied) return;
-  hotspotUserDenied = denied;
-  Serial.printf("[hotspot] userDenied=%d (%s)\n", denied ? 1 : 0, reason);
+void setHotspotIdleSuppressed(bool suppressed, const char* reason) {
+  if (hotspotIdleSuppressed == suppressed) return;
+  hotspotIdleSuppressed = suppressed;
+  Serial.printf("[hotspot] idleSuppressed=%d (%s)\n", suppressed ? 1 : 0, reason);
 }
 
 const uint8_t IMAGES_CHARS[][8] = {
@@ -243,14 +242,6 @@ const uint8_t IMAGES_CHARS[][8] = {
 };
 
 const int IMAGES_CHARS_LEN = sizeof(IMAGES_CHARS) / sizeof(IMAGES_CHARS[0]);
-// IMAGES[7] — status icon (row-major; MSB = leftmost pixel, same as IMAGES_CHARS).
-const uint8_t WIFI_ICON[8] = {
-  0x3c, 0x42, 0x81, 0x3c, 0x42, 0x00, 0x18, 0x18
-};
-// Swap-screens menu icon (MSB = leftmost pixel, same as WIFI_ICON).
-const uint8_t SWAP_ICON[8] = {
-  0x38, 0x44, 0x44, 0x44, 0x5f, 0x4e, 0x04, 0x00
-};
 void serveLittleFsFile(const char* littleFsPath, const char* contentType) {
   server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   server.sendHeader("Pragma", "no-cache");
@@ -314,13 +305,9 @@ void handlePortalThemeCss() {
   serveLittleFsFile("/portal-theme.css", "text/css; charset=utf-8");
 }
 
-void handlePortalPage() {
-  serveLittleFsHtml(fillLightActive ? "/fill.html" : "/index.html");
-}
+void handlePortalPage() { serveLittleFsHtml("/index.html"); }
 
 void handleTallyPortalPage() { serveLittleFsHtml("/index.html"); }
-
-void handleFillPortalPage() { serveLittleFsHtml("/fill.html"); }
 
 // Tally / portal UI 0–100% → ~0–60% NeoPixel headroom (text over background).
 uint8_t effectiveBrightnessPercent(int logicalPercent) {
@@ -330,14 +317,33 @@ uint8_t effectiveBrightnessPercent(int logicalPercent) {
   return roundedPercent > 0 ? roundedPercent : 1;
 }
 
+int presetScalePercent() {
+  return PRESET_SCALE_PCT[constrain(brightnessPreset, 0, PRESET_COUNT - 1)];
+}
+
+int scaledPercent(int reference) {
+  return constrain((constrain(reference, 0, 100) * presetScalePercent() + 50) / 100, 0, 100);
+}
+
+bool physicalMatrixIsOperator(const Adafruit_NeoMatrix& matrix) {
+  const bool isCameraMatrix = &matrix == &matrixCamera;
+  return screensSwapped ? !isCameraMatrix : isCameraMatrix;
+}
+
+int textReferenceFor(const Adafruit_NeoMatrix& matrix) {
+  return physicalMatrixIsOperator(matrix) ? camTextBrightnessPercent : talTextBrightnessPercent;
+}
+
+int backgroundReferenceFor(const Adafruit_NeoMatrix& matrix) {
+  return physicalMatrixIsOperator(matrix) ? camBgBrightnessPercent : talBgBrightnessPercent;
+}
+
 uint8_t effectiveTextBrightnessPercent(const Adafruit_NeoMatrix& matrix) {
-  return effectiveBrightnessPercent((&matrix == &matrixCamera) ? camTextBrightnessPercent
-                                                                 : talTextBrightnessPercent);
+  return effectiveBrightnessPercent(scaledPercent(textReferenceFor(matrix)));
 }
 
 uint8_t effectiveBackgroundBrightnessPercent(const Adafruit_NeoMatrix& matrix) {
-  return effectiveBrightnessPercent((&matrix == &matrixCamera) ? camBgBrightnessPercent
-                                                                  : talBgBrightnessPercent);
+  return effectiveBrightnessPercent(scaledPercent(backgroundReferenceFor(matrix)));
 }
 
 uint8_t panelBrightnessPercent(const Adafruit_NeoMatrix& matrix) {
@@ -376,31 +382,16 @@ void syncCommittedBrightness() {
 
 void applyDisplaySettings() {
   constrainFaceBrightness();
+  brightnessPreset = constrain(brightnessPreset, 0, PRESET_COUNT - 1);
   cameraRotation = constrain(cameraRotation, 0, 3);
-  uint8_t camPanel = panelBrightnessPercent(matrixCamera);
-  uint8_t talPanel = panelBrightnessPercent(matrixTalent);
-  if (talentFillAssist) {
-    // Talent fill uses tal_bg at full UI range (like fill-light mode); ensure the
-    // physical matrix that shows Talent has enough NeoPixel headroom when flipped.
-    const uint8_t fillPanel = static_cast<uint8_t>(constrain(talBgBrightnessPercent, 0, 100));
-    if (screensSwapped) camPanel = max(camPanel, fillPanel);
-    else talPanel = max(talPanel, fillPanel);
-  }
+  const uint8_t camPanel = panelBrightnessPercent(matrixCamera);
+  const uint8_t talPanel = panelBrightnessPercent(matrixTalent);
   matrixCamera.setBrightness((camPanel * 255 + 50) / 100);
   matrixTalent.setBrightness((talPanel * 255 + 50) / 100);
   // Camera +r, talent -r: same physical bottom when rotation changes.
   const int r = cameraRotation;
   matrixCamera.setRotation((MATRIX_NATIVE_ROTATION + r) % 4);
   matrixTalent.setRotation((MATRIX_NATIVE_ROTATION - r + 4) % 4);
-}
-
-uint32_t talentAssistFillColor(Adafruit_NeoMatrix& matrix) {
-  const uint8_t pct = static_cast<uint8_t>(constrain(talBgBrightnessPercent, 0, 100));
-  if (pct == 0) return matrix.Color(0, 0, 0);
-  const uint8_t panelPercent = max(panelBrightnessPercent(matrix), pct);
-  const uint8_t component =
-      static_cast<uint8_t>((static_cast<uint16_t>(255) * pct + panelPercent / 2) / panelPercent);
-  return matrix.Color(component, component, component);
 }
 
 uint8_t tallyBackgroundComponent(const Adafruit_NeoMatrix& matrix, uint8_t component) {
@@ -422,11 +413,11 @@ uint32_t selectedTallyColor(Adafruit_NeoMatrix& matrix) {
 }
 
 int cameraMax() {
-  return advancedCamera ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
+  return CAMERA_NUM_MAX;
 }
 
 bool shouldHideCameraDigit() {
-  return hideCameraNumber || advancedCamera;
+  return hideCameraNumber;
 }
 
 void persistDisplaySettings() {
@@ -441,465 +432,24 @@ void persistDisplaySettings() {
   preferences.putUChar("tal_bg", talBgBrightnessPercent);
   preferences.putUChar("text_pct", camTextBrightnessPercent);
   preferences.putUChar("bg_pct", camBgBrightnessPercent);
-  preferences.putUChar("bright_schema", 5);
+  preferences.putUChar("bright_schema", 6);
+  preferences.putUChar("bri_preset", brightnessPreset);
   preferences.putUChar("rotation", cameraRotation);
   preferences.putUChar("screen_swap", screensSwapped ? 1 : 0);
   preferences.putUChar("hide_cam", hideCameraNumber ? 1 : 0);
-  preferences.putUChar("adv_cam", advancedCamera ? 1 : 0);
-  preferences.putUChar("tal_fill", talentFillAssist ? 1 : 0);
   preferences.end();
 }
 
-unsigned long fillSettingsLastPersistMs = 0;
-const unsigned long FILL_SETTINGS_PERSIST_MIN_MS = 600;
-
-void persistFillLightSettings() {
-  if (!preferences.begin("tally-store", false)) return;
-  preferences.putUChar("fill_bri", constrain(fillBrightnessPct, 0, 100));
-  preferences.putUChar("fill_faces", fillFaceMask);
-  preferences.putUChar("fill_mode", fillMode);
-  preferences.putUChar("fill_col", fillColourIndex);
-  preferences.putUChar("fill_rgb_r", fillRed);
-  preferences.putUChar("fill_rgb_g", fillGreen);
-  preferences.putUChar("fill_rgb_b", fillBlue);
-  preferences.putUChar("fill_fx", fillFxIndex);
-  preferences.putUChar("fill_spd", constrain(fillFxSpeedPct, 0, 100));
-  preferences.end();
-  fillSettingsLastPersistMs = millis();
-}
-
-void persistFillLightSettingsThrottled() {
-  const unsigned long now = millis();
-  if (fillSettingsLastPersistMs != 0 &&
-      now - fillSettingsLastPersistMs < FILL_SETTINGS_PERSIST_MIN_MS) {
-    return;
-  }
-  persistFillLightSettings();
-}
-
-void applyFillMatrixBrightness();
-
-unsigned fillFxSpeedTimeNumerator(uint8_t speedPct) {
-  const uint8_t spd = constrain(speedPct, 0, 100);
-  if (spd <= 50) {
-    return 400u - (static_cast<unsigned>(spd) * 300u + 25u) / 50u;
-  }
-  // Bias 51–100 faster: at 100, num≈8 (~3× faster peak than the old floor of 25).
-  return 100u - (static_cast<unsigned>(spd - 50) * 92u + 25u) / 50u;
-}
-
-unsigned long fillFxEffectNow(unsigned long now) {
-  const unsigned num = fillFxSpeedTimeNumerator(fillFxSpeedPct);
-  return max(1ul, (now * 100ul) / num);
-}
-
-void fillColourRgb(uint8_t index, uint8_t& red, uint8_t& green, uint8_t& blue);
-
-void syncFillRgbFromIndex() {
-  fillColourRgb(fillColourIndex, fillRed, fillGreen, fillBlue);
-}
-
-void stepFillColour(int direction) {
-  if (direction > 0) {
-    fillColourIndex = (fillColourIndex + 1) % FILL_COLOUR_COUNT;
-  } else if (direction < 0) {
-    fillColourIndex =
-        (fillColourIndex + FILL_COLOUR_COUNT - 1) % FILL_COLOUR_COUNT;
-  }
-  syncFillRgbFromIndex();
-  persistFillLightSettings();
-}
-
-void stepFillFxIndex(int direction) {
-  if (direction > 0) {
-    fillFxIndex = (fillFxIndex + 1) % FILL_FX_COUNT;
-  } else if (direction < 0) {
-    fillFxIndex = (fillFxIndex + FILL_FX_COUNT - 1) % FILL_FX_COUNT;
-  }
-  persistFillLightSettings();
-}
-
-void stepFillFxSpeed(int direction) {
-  const int delta = direction > 0 ? FILL_FX_SPEED_STEP : -FILL_FX_SPEED_STEP;
-  const int next = constrain(static_cast<int>(fillFxSpeedPct) + delta, 0, 100);
-  if (next == fillFxSpeedPct) return;
-  fillFxSpeedPct = static_cast<uint8_t>(next);
-  persistFillLightSettings();
-}
-
-void stepFillShortUpDown(int direction) {
-  // On-device UP/DOWN always steps colour (FX is portal-only).
-  if (fillMode != FILL_MODE_COLOUR) {
-    fillMode = FILL_MODE_COLOUR;
-  }
-  stepFillColour(direction);
-}
-
-void adjustFillBrightness(int delta) {
-  const int next = constrain(fillBrightnessPct + delta, 0, 100);
-  if (next == fillBrightnessPct) return;
-  fillBrightnessPct = next;
-  applyFillMatrixBrightness();
-  persistFillLightSettingsThrottled();
-}
-
-void loadFillLightSettings() {
-  fillBrightnessPct = 100;
-  fillFaceMask = FILL_FACE_BOTH;
-  fillMode = FILL_MODE_COLOUR;
-  fillColourIndex = 0;
-  syncFillRgbFromIndex();
-  fillFxIndex = FILL_FX_BREATHE;
-  fillFxSpeedPct = 50;
-  if (!preferences.begin("tally-store", true)) return;
-  fillBrightnessPct = constrain(preferences.getUChar("fill_bri", 100), 0, 100);
-  fillFaceMask = constrain(preferences.getUChar("fill_faces", FILL_FACE_BOTH), 0, 3);
-  fillMode = preferences.getUChar("fill_mode", FILL_MODE_COLOUR) == FILL_MODE_FX
-               ? FILL_MODE_FX
-               : FILL_MODE_COLOUR;
-  fillColourIndex = preferences.getUChar("fill_col", 0) % FILL_COLOUR_COUNT;
-  fillFxIndex = preferences.getUChar("fill_fx", FILL_FX_BREATHE) % FILL_FX_COUNT;
-  fillFxSpeedPct = constrain(preferences.getUChar("fill_spd", 50), 0, 100);
-  if (preferences.isKey("fill_rgb_r")) {
-    fillRed = preferences.getUChar("fill_rgb_r", 255);
-    fillGreen = preferences.getUChar("fill_rgb_g", 255);
-    fillBlue = preferences.getUChar("fill_rgb_b", 255);
-  } else {
-    syncFillRgbFromIndex();
-  }
-  preferences.end();
-}
-
-void fillColourRgb(uint8_t index, uint8_t& red, uint8_t& green, uint8_t& blue) {
-  switch (index % FILL_COLOUR_COUNT) {
-    case 0: red = 255; green = 255; blue = 255; break; // white
-    case 1: red = 255; green = 180; blue = 80; break;  // warm white
-    case 2: red = 255; green = 0; blue = 0; break;     // red
-    case 3: red = 255; green = 96; blue = 0; break;    // orange
-    case 4: red = 255; green = 220; blue = 0; break;   // yellow
-    case 5: red = 0; green = 255; blue = 0; break;     // green
-    case 6: red = 0; green = 220; blue = 255; break;   // cyan
-    case 7: red = 0; green = 64; blue = 255; break;    // blue
-    default: red = 255; green = 0; blue = 220; break;  // magenta
-  }
-}
-
-void hsvToRgb(uint8_t hue, uint8_t sat, uint8_t val, uint8_t& red, uint8_t& green, uint8_t& blue) {
-  if (sat == 0) {
-    red = green = blue = val;
-    return;
-  }
-  const uint8_t region = hue / 43;
-  const uint8_t remainder = (hue - (region * 43)) * 6;
-  const uint8_t p = (val * (255 - sat)) >> 8;
-  const uint8_t q = (val * (255 - ((sat * remainder) >> 8))) >> 8;
-  const uint8_t t = (val * (255 - ((sat * (255 - remainder)) >> 8))) >> 8;
-  switch (region) {
-    case 0: red = val; green = t; blue = p; break;
-    case 1: red = q; green = val; blue = p; break;
-    case 2: red = p; green = val; blue = t; break;
-    case 3: red = p; green = q; blue = val; break;
-    case 4: red = t; green = p; blue = val; break;
-    default: red = val; green = p; blue = q; break;
-  }
-}
-
-uint8_t scaleColourComponent(uint8_t component, uint8_t factor) {
-  return static_cast<uint8_t>((static_cast<uint16_t>(component) * factor + 127) / 255);
-}
-
-// LEDs and the C3 share VBUS, and the board only has 100nF on that rail.
-// Full-white on both 8x8 panels is about 7.7A. Serial showed
-// "E BOD: Brownout detector was triggered" right after fill enter while
-// SoftAP was still serving the portal. Cap estimated LED current so 100%
-// means as bright as that supply can hold; dimmer colours and one face
-// stay brighter because they draw less.
-const uint16_t FILL_LED_BUDGET_MA = 500;
-
-uint8_t fillSupplyBrightness(uint8_t requested) {
-  uint8_t panels = 0;
-  if (fillFaceMask == FILL_FACE_OPERATOR || fillFaceMask == FILL_FACE_BOTH) panels++;
-  if (fillFaceMask == FILL_FACE_TALENT || fillFaceMask == FILL_FACE_BOTH) panels++;
-  if (panels == 0 || requested == 0) return 0;
-  // FX can hit full white even when the saved colour is not white.
-  const uint8_t red = fillMode == FILL_MODE_FX ? 255 : fillRed;
-  const uint8_t green = fillMode == FILL_MODE_FX ? 255 : fillGreen;
-  const uint8_t blue = fillMode == FILL_MODE_FX ? 255 : fillBlue;
-  // ~20mA per channel at 255, 64 LEDs per panel, then the brightness scale.
-  const uint32_t ma =
-      (static_cast<uint32_t>(red) + green + blue) * 20 * 64 / 255 * panels * requested / 255;
-  if (ma <= FILL_LED_BUDGET_MA) return requested;
-  const uint32_t limited = static_cast<uint32_t>(requested) * FILL_LED_BUDGET_MA / ma;
-  const uint8_t capped = limited > 0 ? static_cast<uint8_t>(limited) : 1;
-  static uint8_t lastLogged = 0;
-  if (capped != lastLogged) {
-    lastLogged = capped;
-    Serial.printf("[fill] current limit bri %u -> %u (%umA budget)\n",
-                  requested, capped, static_cast<unsigned>(FILL_LED_BUDGET_MA));
-  }
-  return capped;
-}
-
-void applyFillMatrixBrightness() {
-  const int clamped = constrain(fillBrightnessPct, 0, 100);
-  const uint8_t requested =
-      clamped == 0 ? 0 : static_cast<uint8_t>((static_cast<uint16_t>(clamped) * 255 + 50) / 100);
-  const uint8_t bri = fillSupplyBrightness(requested);
-  matrixCamera.setBrightness(bri);
-  matrixTalent.setBrightness(bri);
-  const int r = constrain(cameraRotation, 0, 3);
-  matrixCamera.setRotation((MATRIX_NATIVE_ROTATION + r) % 4);
-  matrixTalent.setRotation((MATRIX_NATIVE_ROTATION - r + 4) % 4);
-}
-
-bool fillLightsOperator() {
-  return fillFaceMask == FILL_FACE_OPERATOR || fillFaceMask == FILL_FACE_BOTH;
-}
-
-bool fillLightsTalent() {
-  return fillFaceMask == FILL_FACE_TALENT || fillFaceMask == FILL_FACE_BOTH;
-}
-
-void drawFillPanel(Adafruit_NeoMatrix& matrix, bool lit, uint8_t intensity) {
-  if (!lit || intensity == 0 || fillBrightnessPct <= 0) {
-    matrix.fillScreen(0);
-    return;
-  }
-  const uint8_t baseR = fillRed;
-  const uint8_t baseG = fillGreen;
-  const uint8_t baseB = fillBlue;
-
-  if (fillMode == FILL_MODE_COLOUR) {
-    matrix.fillScreen(matrix.Color(scaleColourComponent(baseR, intensity),
-                                   scaleColourComponent(baseG, intensity),
-                                   scaleColourComponent(baseB, intensity)));
-    return;
-  }
-
-  const unsigned long fxNow = fillFxEffectNow(millis());
-  auto paintSolid = [&](uint8_t mix) {
-    matrix.fillScreen(matrix.Color(scaleColourComponent(baseR, mix),
-                                   scaleColourComponent(baseG, mix),
-                                   scaleColourComponent(baseB, mix)));
-  };
-  auto paintRgb = [&](uint8_t r, uint8_t g, uint8_t b, uint8_t mix) {
-    matrix.fillScreen(matrix.Color(scaleColourComponent(r, mix),
-                                   scaleColourComponent(g, mix),
-                                   scaleColourComponent(b, mix)));
-  };
-  auto breatheTriangle = [&](unsigned periodMs) -> uint8_t {
-    const uint8_t phase = static_cast<uint8_t>((fxNow / periodMs) & 0xFF);
-    return phase < 128 ? phase * 2 : (255 - phase) * 2;
-  };
-
-  switch (fillFxIndex) {
-    // Soft cinema-style inhale/exhale on the selected colour.
-    case FILL_FX_BREATHE: {
-      const uint8_t triangle = breatheTriangle(22);
-      const uint8_t floor = 56;
-      const uint8_t level = triangle < floor ? floor : triangle;
-      paintSolid(scaleColourComponent(intensity, level));
-      break;
-    }
-    // Slow, even hue drift across the whole panel.
-    case FILL_FX_COLOUR_WASH: {
-      uint8_t r = 0, g = 0, b = 0;
-      hsvToRgb(static_cast<uint8_t>(fxNow / 90), 210, intensity, r, g, b);
-      matrix.fillScreen(matrix.Color(r, g, b));
-      break;
-    }
-    // Short bursts with longer gaps — usable as a photo strobe.
-    case FILL_FX_STROBE: {
-      const unsigned t = fxNow % 520;
-      if (t < 70 || (t >= 140 && t < 190)) paintSolid(intensity);
-      else matrix.fillScreen(0);
-      break;
-    }
-    // Double-beat “lub-dub” on the selected colour.
-    case FILL_FX_PULSE: {
-      const unsigned t = fxNow % 1100;
-      uint8_t level = 48;
-      if (t < 90) level = static_cast<uint8_t>(48 + (t * 207) / 90);
-      else if (t < 150) level = static_cast<uint8_t>(255 - ((t - 90) * 207) / 60);
-      else if (t < 240) level = static_cast<uint8_t>(48 + ((t - 150) * 180) / 90);
-      else if (t < 300) level = static_cast<uint8_t>(228 - ((t - 240) * 180) / 60);
-      paintSolid(scaleColourComponent(intensity, level));
-      break;
-    }
-    // Dim ambient with rare bright flashes (storm lightning).
-    case FILL_FX_LIGHTNING: {
-      const unsigned slot = fxNow / 45;
-      const unsigned h = (slot * 2654435761u) ^ (slot >> 5);
-      const bool strike = (h & 0x3FF) < 4;
-      const bool decay = (h & 0x3FF) < 10;
-      uint8_t level = intensity / 14;
-      if (strike) level = intensity;
-      else if (decay) level = intensity / 2;
-      paintSolid(level);
-      break;
-    }
-    // Warm panel flicker (campfire / torch), uniform across the face.
-    case FILL_FX_FIRE: {
-      const uint8_t flicker =
-          static_cast<uint8_t>(165 + ((fxNow / 18) * 41u + (fxNow >> 4)) % 90);
-      const uint8_t r = max(baseR, static_cast<uint8_t>(210));
-      const uint8_t g = min(max(baseG, static_cast<uint8_t>(55)), static_cast<uint8_t>(130));
-      const uint8_t b = min(baseB, static_cast<uint8_t>(35));
-      paintRgb(r, g, b, scaleColourComponent(intensity, flicker));
-      break;
-    }
-    // Slow warm swell with gentle flame-like jitter.
-    case FILL_FX_CANDLE: {
-      const uint8_t triangle = breatheTriangle(32);
-      const uint8_t jitter =
-          static_cast<uint8_t>(235 + ((fxNow / 22) * 17u + (fxNow >> 3)) % 20);
-      const uint8_t level = scaleColourComponent(triangle < 80 ? 80 : triangle, jitter);
-      const uint8_t r = max(baseR, static_cast<uint8_t>(255));
-      const uint8_t g = max(min(baseG, static_cast<uint8_t>(200)), static_cast<uint8_t>(120));
-      const uint8_t b = min(baseB, static_cast<uint8_t>(60));
-      paintRgb(r, g, b, scaleColourComponent(intensity, level));
-      break;
-    }
-    // TV-room flicker plus occasional camera-flash pops.
-    case FILL_FX_PAPARAZZI: {
-      const unsigned bucket = fxNow / 35;
-      const uint8_t tv = static_cast<uint8_t>(175 + ((bucket * 41u + (bucket >> 4)) & 0x4F));
-      const bool flash = ((bucket * 0x9E37u) & 0xFFu) > 248;
-      paintSolid(flash ? intensity : scaleColourComponent(intensity, tv));
-      break;
-    }
-    // Alternating red / blue emergency wash (ignores base colour).
-    case FILL_FX_POLICE: {
-      const bool blue = ((fxNow / 320) % 2) == 0;
-      if (blue) paintRgb(0, 48, 255, intensity);
-      else paintRgb(255, 0, 0, intensity);
-      break;
-    }
-    // Fast red / white emergency pattern.
-    case FILL_FX_AMBULANCE: {
-      const int phase = static_cast<int>((fxNow / 110) % 4);
-      if (phase == 0 || phase == 1) paintRgb(255, 0, 0, intensity);
-      else if (phase == 2) paintRgb(255, 255, 255, intensity);
-      else matrix.fillScreen(0);
-      break;
-    }
-    default: {
-      uint8_t r = 0, g = 0, b = 0;
-      hsvToRgb(static_cast<uint8_t>(fxNow / 90), 210, intensity, r, g, b);
-      matrix.fillScreen(matrix.Color(r, g, b));
-      break;
-    }
-  }
-}
-
-void renderFillLight() {
-  applyFillMatrixBrightness();
-  drawFillPanel(matrixCamera, fillLightsOperator(), 255);
-  drawFillPanel(matrixTalent, fillLightsTalent(), 255);
-}
-
-void stopWebSocketClient();
-void stopHotspotHardware();
-void startCaptivePortal();
-void configureWebSocket();
-void startConfigWebServer();
-void startWiFiConnect();
-void updateStatusUi();
-void syncSoftApPolicy();
-
-void enterFillLightMode() {
-  if (fillLightActive) return;
-  fillLightActive = true;
-  stopWebSocketClient();
-  apManualHold = false;
-  portalSessionHold = false;
-  fillExitStaAtMs = 0;
-  fillStaDropAtMs = 0;
-  portalBrightnessTestActive = false;
-  portalFillPreviewActive = false;
-  socketConnected = false;
-  isProgram = false;
-  isPreview = false;
-  wifiPhase = WIFI_PHASE_OFF;
-  setHotspotUserDenied(false, "fill mode AP");
-  startConfigWebServer();
-  if (captivePortalActive) {
-    // SoftAP stays up. STA drop waits so it is not the same moment the
-    // panels light and the phone pulls fill.html (that stack browned out).
-    WiFi.setAutoReconnect(false);
-    fillStaDropAtMs = millis() + 300;
-    Serial.println("[fill] enter (portal stays up)");
-  } else {
-    WiFi.disconnect(true, false);
-    startCaptivePortal();
-    Serial.println("[fill] enter (SoftAP on, fill portal)");
-  }
-#ifdef C3_MINI_WIFI_COMPAT
-  // Quieter radio while the matrices are the large load on VBUS.
-  WiFi.setTxPower(WIFI_POWER_2dBm);
-#endif
-}
-
-void exitFillLightMode(bool keepPortalForClient) {
-  if (!fillLightActive) return;
-  persistFillLightSettings();
-  fillLightActive = false;
-  portalFillPreviewActive = false;
-  const bool keepPortal = keepPortalForClient && captivePortalActive;
-  fillStaDropAtMs = 0;
-  if (!keepPortal) {
-    stopHotspotHardware();
-  }
-#ifdef C3_MINI_WIFI_COMPAT
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
-#endif
-  applyDisplaySettings();
-  wifiPhase = WIFI_PHASE_OFF;
-  wifiConnectCycleFailed = false;
-  socketConnectCycleFailed = false;
-  socketStatusDeadlineMs = 0;
-  linkDropSinceMs = 0;
-  if (keepPortal) {
-    // Answer the browser first. STA join (AP→AP+STA) is deferred so this
-    // request is not the one that restarts the radio under the phone.
-    portalSessionHold = true;
-    wifiLastRetryMs = millis();
-    fillExitStaAtMs = wifi_ssid.length() > 0 ? millis() + 300 : 0;
-  } else {
-    WiFi.mode(WIFI_STA);
-    wifiLastRetryMs = 0;
-    portalLastStartAttemptMs = millis() - PORTAL_START_RETRY_MS;
-    fillExitStaAtMs = 0;
-  }
-  configureWebSocket();
-  startConfigWebServer();
-  if (!keepPortal && wifi_ssid.length() > 0) {
-    startWiFiConnect();
-  }
-  updateStatusUi();
-  syncSoftApPolicy();
-  Serial.println(keepPortal ? "[fill] exit (portal stays up)" : "[fill] exit (radio restore)");
-}
-
-void toggleFillLightMode() {
-  if (fillLightActive) {
-    exitFillLightMode(false);
-  } else {
-    enterFillLightMode();
-  }
-}
-
-// Map eFuse MAC into 6 decimal digits. Same chip => same SoftAP identity.
-// Default password = "ts" + suffix (WPA2 needs ≥8 characters).
+// Last 3 decimal digits of the eFuse MAC. Factory hotspot name is Tally-042.
 void initDeviceWifiIdentity() {
   const uint64_t mac = ESP.getEfuseMac();
-  char suffix[7];
-  snprintf(suffix, sizeof(suffix), "%06u",
-           static_cast<unsigned>(mac % 1000000ULL));
+  char suffix[4];
+  snprintf(suffix, sizeof(suffix), "%03u",
+           static_cast<unsigned>(mac % 1000ULL));
   ap_id_suffix = String(suffix);
-  ap_ssid = String(AP_SSID_PREFIX) + ap_id_suffix;
+  factory_ap_ssid = String(AP_SSID_PREFIX) + ap_id_suffix;
+  ap_ssid = factory_ap_ssid;
   device_hostname = String("tallighty-") + ap_id_suffix;
-  ap_password = String("ts") + ap_id_suffix;
 }
 
 // Stable listener UUID for Tally Arbiter `internalId`. Prefer NVS; otherwise
@@ -933,7 +483,6 @@ void initDisplay() {
   matrixCamera.setTextWrap(false);
   matrixTalent.setTextWrap(false);
   applyDisplaySettings();
-  startupDisplayInitializedMs = millis();
 }
 
 void clearDisplays() {
@@ -954,292 +503,411 @@ static inline Adafruit_NeoMatrix* matForOffset(int offsetX) {
   return talentSide ? &matrixTalent : &matrixCamera;
 }
 
-static inline int localX(int globalX) {
-  return globalX % 8;
+// Clockwise in the operator's view. Status chases and the boot chase share
+// this direction and never run it backwards.
+static const RingPx OUTER_RING[] = {
+  {0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}, {7, 0},
+  {7, 1}, {7, 2}, {7, 3}, {7, 4}, {7, 5}, {7, 6}, {7, 7},
+  {6, 7}, {5, 7}, {4, 7}, {3, 7}, {2, 7}, {1, 7}, {0, 7},
+  {0, 6}, {0, 5}, {0, 4}, {0, 3}, {0, 2}, {0, 1}
+};
+static const int OUTER_RING_LEN = sizeof(OUTER_RING) / sizeof(OUTER_RING[0]);
+
+static const RingPx INNER_RING[] = {
+  {1, 1}, {2, 1}, {3, 1}, {4, 1}, {5, 1}, {6, 1},
+  {6, 2}, {6, 3}, {6, 4}, {6, 5}, {6, 6},
+  {5, 6}, {4, 6}, {3, 6}, {2, 6}, {1, 6},
+  {1, 5}, {1, 4}, {1, 3}, {1, 2}
+};
+static const int INNER_RING_LEN = sizeof(INNER_RING) / sizeof(INNER_RING[0]);
+
+void blendPx(Px& pixel, uint8_t red, uint8_t green, uint8_t blue, uint8_t cover) {
+  if (cover == 0) return;
+  if (cover >= 255) {
+    pixel.r = red;
+    pixel.g = green;
+    pixel.b = blue;
+    return;
+  }
+  pixel.r = static_cast<uint8_t>(pixel.r + (static_cast<int>(red) - pixel.r) * cover / 255);
+  pixel.g = static_cast<uint8_t>(pixel.g + (static_cast<int>(green) - pixel.g) * cover / 255);
+  pixel.b = static_cast<uint8_t>(pixel.b + (static_cast<int>(blue) - pixel.b) * cover / 255);
 }
 
-static void drawFromArray(const uint8_t arr[][8], int arrLen, int index, int offsetX, uint32_t color) {
-  if (index < 0 || index >= arrLen) return;
-  Adafruit_NeoMatrix* m = matForOffset(offsetX);
-  const int lx = localX(offsetX);
-  for (int row = 0; row < 8; row++) {
-    uint8_t rowb = arr[index][row];
-    for (int bit = 0; bit < 8; bit++) {
-      if (rowb & (1 << (7 - bit))) {
-        const int x = lx + bit;
-        if (x >= 0 && x < 8) m->drawPixel(x, row, color);
-      }
+void fillFace(Px face[8][8], uint8_t red, uint8_t green, uint8_t blue) {
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x) {
+      face[y][x].r = red;
+      face[y][x].g = green;
+      face[y][x].b = blue;
     }
   }
 }
 
-void drawCameraDigit(int offsetX, int camNum, uint32_t color);
-void drawHotspotIcon(int offsetX, uint8_t red, uint8_t green, uint8_t blue);
-void drawMenuIconAt(int offsetX, const uint8_t icon[8], uint32_t iconColor);
-void drawSwapIconAt(int offsetX, uint32_t iconColor);
-void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue);
-void drawPortalTallyPreviewBackground(Adafruit_NeoMatrix& matrix, int offsetX, int bgPercent);
-void drawPortalBrightnessTestFace(Adafruit_NeoMatrix& matrix, int offsetX, int textPercent,
-                                  int bgPercent);
-bool hotspotFeedbackActive();
-void renderHotspotFeedbackOverlay();
-bool stationWifiConnected();
-bool isFullyOk();
-void renderTallyPanels();
-void renderStatusUi();
+void blitFace(Adafruit_NeoMatrix& matrix, const Px face[8][8]) {
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x) {
+      matrix.drawPixel(x, y, matrix.Color(face[y][x].r, face[y][x].g, face[y][x].b));
+    }
+  }
+}
+
+int digitIndex(int camNum) {
+  int digit = abs(camNum);
+  if (digit < CAMERA_NUM_MIN) digit = CAMERA_NUM_MIN;
+  if (digit > CAMERA_NUM_MAX) digit = CAMERA_NUM_MAX;
+  return digit - 1;
+}
+
+bool digitPixelOn(int camNum, int x, int y) {
+  if (y < 0 || y >= 8 || x < 0 || x >= 8) return false;
+  const int index = digitIndex(camNum);
+  if (index < 0 || index >= IMAGES_CHARS_LEN) return false;
+  return (IMAGES_CHARS[index][y] & (1 << (7 - x))) != 0;
+}
+
+void drawCrossfadeDigit(Px face[8][8], uint8_t red, uint8_t green, uint8_t blue) {
+  if (shouldHideCameraDigit()) return;
+  uint8_t inAmount = 255;
+  uint8_t outAmount = 0;
+  int fromNum = targetCameraNum;
+  if (crossfadeActive) {
+    const unsigned long elapsed = millis() - crossfadeStartMs;
+    if (elapsed >= CROSSFADE_MS) {
+      crossfadeActive = false;
+    } else {
+      inAmount = static_cast<uint8_t>(elapsed * 255 / CROSSFADE_MS);
+      outAmount = static_cast<uint8_t>(255 - inAmount);
+      fromNum = crossfadeFromNum;
+    }
+  }
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x) {
+      const bool newOn = digitPixelOn(targetCameraNum, x, y);
+      const bool oldOn = crossfadeActive && digitPixelOn(fromNum, x, y);
+      uint8_t cover = 0;
+      if (oldOn && newOn) cover = 255;
+      else if (newOn) cover = inAmount;
+      else if (oldOn) cover = outAmount;
+      if (cover) blendPx(face[y][x], red, green, blue, cover);
+    }
+  }
+}
+
+void textRgb(Adafruit_NeoMatrix& matrix, uint8_t& red, uint8_t& green, uint8_t& blue) {
+  const uint8_t textPercent = effectiveTextBrightnessPercent(matrix);
+  const uint8_t panelPercent = panelBrightnessPercent(matrix);
+  if (textPercent == 0 || panelPercent == 0) {
+    red = green = blue = 0;
+    return;
+  }
+  const uint8_t value = static_cast<uint8_t>((static_cast<uint16_t>(255) * textPercent) / panelPercent);
+  red = green = blue = value;
+}
+
+void backgroundRgb(Adafruit_NeoMatrix& matrix, bool showTally, uint8_t& red, uint8_t& green,
+                   uint8_t& blue) {
+  red = green = blue = 0;
+  if (!showTally) return;
+  const uint8_t component = tallyBackgroundComponent(matrix, 255);
+  if (isProgram) red = component;
+  else if (isPreview) green = component;
+}
+
+void drawChase(Px face[8][8], const RingPx* ring, int count, uint8_t red, uint8_t green,
+               uint8_t blue, uint8_t alpha, int head) {
+  if (alpha == 0 || count <= 0) return;
+  const int tail = 4;
+  for (int i = 0; i < tail; ++i) {
+    const int index = (head - i + count * 4) % count;
+    uint8_t cover = static_cast<uint8_t>((tail - i) * 255 / tail);
+    cover = static_cast<uint8_t>((static_cast<uint16_t>(cover) * alpha) / 255);
+    blendPx(face[ring[index].y][ring[index].x], red, green, blue, cover);
+  }
+}
+
+void drawHotspotRing(Px face[8][8], uint8_t coverage) {
+  if (coverage == 0) return;
+  int lit = (static_cast<int>(coverage) * OUTER_RING_LEN + 127) / 255;
+  if (lit > OUTER_RING_LEN) lit = OUTER_RING_LEN;
+  for (int i = 0; i < lit; ++i) {
+    blendPx(face[OUTER_RING[i].y][OUTER_RING[i].x], 40, 130, 255, 255);
+  }
+}
+
+uint8_t holdCoverage(unsigned long now) {
+  const unsigned long elapsed = now - hsGestureStartMs;
+  if (elapsed <= SET_TAP_MAX_MS) return hsHoldTurningOn ? 0 : 255;
+  if (elapsed >= HOTSPOT_HOLD_MS) return hsHoldTurningOn ? 255 : 0;
+  const unsigned long span = HOTSPOT_HOLD_MS - SET_TAP_MAX_MS;
+  const unsigned long t = elapsed - SET_TAP_MAX_MS;
+  const uint8_t progress = static_cast<uint8_t>(t * 255 / span);
+  return hsHoldTurningOn ? progress : static_cast<uint8_t>(255 - progress);
+}
+
+uint8_t hotspotCoverageTarget(unsigned long now) {
+  if (hsGesture == HS_HOLD) return holdCoverage(now);
+  if (hsGesture == HS_REVERT) {
+    const unsigned long elapsed = now - hsGestureStartMs;
+    if (elapsed >= HOTSPOT_REVERT_MS) {
+      hsGesture = HS_IDLE;
+      return hsRevertTo;
+    }
+    return static_cast<uint8_t>(static_cast<int>(hsRevertFrom) +
+                                (static_cast<int>(hsRevertTo) - static_cast<int>(hsRevertFrom)) *
+                                    static_cast<int>(elapsed) / static_cast<int>(HOTSPOT_REVERT_MS));
+  }
+  return captivePortalActive ? 255 : 0;
+}
+
+uint8_t currentHotspotCoverage() {
+  const unsigned long now = millis();
+  const uint8_t target = hotspotCoverageTarget(now);
+  if (hsGesture != HS_IDLE) {
+    displayedHotspot = target;
+    hotspotEaseFrom = target;
+    hotspotEaseMs = now;
+    lastHotspotTarget = target;
+    return displayedHotspot;
+  }
+  if (target != lastHotspotTarget) {
+    hotspotEaseFrom = displayedHotspot;
+    hotspotEaseMs = now;
+    lastHotspotTarget = target;
+  }
+  const unsigned long elapsed = now - hotspotEaseMs;
+  if (hotspotEaseMs == 0 || elapsed >= OVERLAY_FADE_MS) {
+    displayedHotspot = target;
+    return displayedHotspot;
+  }
+  displayedHotspot = static_cast<uint8_t>(
+      static_cast<int>(hotspotEaseFrom) +
+      (static_cast<int>(target) - static_cast<int>(hotspotEaseFrom)) * static_cast<int>(elapsed) /
+          static_cast<int>(OVERLAY_FADE_MS));
+  return displayedHotspot;
+}
+
+StatusRingKind statusRingKind() {
+  switch (statusUi) {
+    case STATUS_SETUP:
+    case STATUS_WIFI_FAIL:
+      return RING_WIFI;
+    case STATUS_NO_SERVER:
+    case STATUS_SERVER_DOWN:
+      return RING_SERVER;
+    case STATUS_WIFI_CONNECTING:
+    case STATUS_SOCKET_CONNECTING:
+      return RING_LINK;
+    default:
+      return RING_NONE;
+  }
+}
+
+void statusRingRgb(StatusRingKind kind, uint8_t& red, uint8_t& green, uint8_t& blue) {
+  switch (kind) {
+    case RING_WIFI:
+      red = 255; green = 32; blue = 32; break;
+    case RING_SERVER:
+      red = 255; green = 255; blue = 255; break;
+    case RING_LINK:
+      red = 70; green = 150; blue = 255; break;
+    default:
+      red = green = blue = 0; break;
+  }
+}
+
+uint8_t statusFadeFromA = 0;
+uint8_t statusFadeToA = 0;
+uint8_t statusShownA = 0;
+unsigned long statusFadeMs = 0;
+uint8_t statusFromR = 0, statusFromG = 0, statusFromB = 0;
+uint8_t statusToR = 0, statusToG = 0, statusToB = 0;
+uint8_t statusShownR = 0, statusShownG = 0, statusShownB = 0;
+bool statusOverlayReady = false;
+
+void updateStatusOverlay(unsigned long now) {
+  const StatusRingKind kind = statusRingKind();
+  const uint8_t targetA = kind == RING_NONE ? 0 : 255;
+  uint8_t nextR = statusToR;
+  uint8_t nextG = statusToG;
+  uint8_t nextB = statusToB;
+  if (kind != RING_NONE) statusRingRgb(kind, nextR, nextG, nextB);
+  if (!statusOverlayReady) {
+    statusOverlayReady = true;
+    statusFadeToA = targetA;
+    statusShownA = targetA;
+    statusToR = statusShownR = nextR;
+    statusToG = statusShownG = nextG;
+    statusToB = statusShownB = nextB;
+    statusFadeMs = now;
+    return;
+  }
+  if (targetA != statusFadeToA || nextR != statusToR || nextG != statusToG || nextB != statusToB) {
+    statusFadeFromA = statusShownA;
+    statusFromR = statusShownR;
+    statusFromG = statusShownG;
+    statusFromB = statusShownB;
+    statusFadeToA = targetA;
+    statusToR = nextR;
+    statusToG = nextG;
+    statusToB = nextB;
+    statusFadeMs = now;
+  }
+  const unsigned long elapsed = now - statusFadeMs;
+  if (statusFadeMs == 0 || elapsed >= OVERLAY_FADE_MS) {
+    statusShownA = statusFadeToA;
+    statusShownR = statusToR;
+    statusShownG = statusToG;
+    statusShownB = statusToB;
+    return;
+  }
+  const int span = static_cast<int>(OVERLAY_FADE_MS);
+  const int t = static_cast<int>(elapsed);
+  statusShownA = static_cast<uint8_t>(statusFadeFromA + (static_cast<int>(statusFadeToA) - statusFadeFromA) * t / span);
+  statusShownR = static_cast<uint8_t>(statusFromR + (static_cast<int>(statusToR) - statusFromR) * t / span);
+  statusShownG = static_cast<uint8_t>(statusFromG + (static_cast<int>(statusToG) - statusFromG) * t / span);
+  statusShownB = static_cast<uint8_t>(statusFromB + (static_cast<int>(statusToB) - statusFromB) * t / span);
+}
+
+uint8_t brightnessBarAlpha(unsigned long now) {
+  if (brightnessBarsStartMs == 0) return 0;
+  const unsigned long age = now - brightnessBarsStartMs;
+  const uint8_t inAmount = age >= BRIGHTNESS_BAR_IN_MS
+                             ? 255
+                             : static_cast<uint8_t>(age * 255 / BRIGHTNESS_BAR_IN_MS);
+  if (now < brightnessBarsHoldUntilMs) return inAmount;
+  const unsigned long out = now - brightnessBarsHoldUntilMs;
+  if (out >= BRIGHTNESS_BAR_OUT_MS) return 0;
+  const uint8_t fade = static_cast<uint8_t>(255 - out * 255 / BRIGHTNESS_BAR_OUT_MS);
+  return static_cast<uint8_t>((static_cast<uint16_t>(inAmount) * fade) / 255);
+}
+
+void drawTopBar(Px face[8][8], int row, int percent, uint8_t alpha) {
+  if (alpha == 0 || row < 0 || row >= 8) return;
+  int lit = (constrain(percent, 0, 100) * 8 + 50) / 100;
+  if (percent > 0 && lit < 1) lit = 1;
+  if (lit > 8) lit = 8;
+  for (int x = 0; x < lit; ++x) blendPx(face[row][x], 255, 255, 255, alpha);
+}
+
+uint8_t endStopAlpha(unsigned long now) {
+  if (endStopUntilMs == 0 || now >= endStopUntilMs) return 0;
+  const unsigned long remaining = endStopUntilMs - now;
+  const unsigned long elapsed = ENDSTOP_MS > remaining ? ENDSTOP_MS - remaining : 0;
+  const unsigned long half = ENDSTOP_MS / 2;
+  if (half == 0) return 255;
+  if (elapsed < half) return static_cast<uint8_t>(elapsed * 255 / half);
+  return static_cast<uint8_t>(remaining * 255 / half);
+}
+
+void drawSwapOverlay(Px face[8][8], unsigned long now) {
+  if (!swapAnimActive) return;
+  const unsigned long elapsed = now - swapAnimStartMs;
+  if (elapsed < SWAP_FADE_IN_MS) {
+    const uint8_t alpha = static_cast<uint8_t>(elapsed * 255 / SWAP_FADE_IN_MS);
+    for (int y = 0; y < 8; ++y) {
+      for (int x = 0; x < 8; ++x) blendPx(face[y][x], 255, 255, 255, alpha);
+    }
+    return;
+  }
+  const unsigned long shrink = elapsed - SWAP_FADE_IN_MS;
+  if (shrink >= SWAP_SHRINK_MS) {
+    swapAnimActive = false;
+    return;
+  }
+  const int origin = static_cast<int>(7 * shrink / SWAP_SHRINK_MS);
+  for (int y = origin; y < 8; ++y) {
+    for (int x = origin; x < 8; ++x) blendPx(face[y][x], 255, 255, 255, 255);
+  }
+}
+
+bool tallyColourVisible() {
+  return statusUi == STATUS_TALLY || statusUi == STATUS_TALLY_GRACE;
+}
+
+void renderBootFrame() {
+  applyDisplaySettings();
+  const uint8_t brightness = (18 * 255 + 50) / 100;
+  matrixCamera.setBrightness(brightness);
+  matrixTalent.setBrightness(brightness);
+  Px operatorFace[8][8];
+  Px talentFace[8][8];
+  fillFace(operatorFace, 0, 0, 0);
+  fillFace(talentFace, 0, 0, 0);
+  unsigned long elapsed = millis() - bootChaseStartMs;
+  if (elapsed > BOOT_CHASE_MS) elapsed = BOOT_CHASE_MS;
+  int head = static_cast<int>((elapsed * static_cast<unsigned long>(OUTER_RING_LEN)) / BOOT_CHASE_MS);
+  if (head >= OUTER_RING_LEN) head = OUTER_RING_LEN - 1;
+  if (head < 0) head = 0;
+  drawChase(operatorFace, OUTER_RING, OUTER_RING_LEN, 255, 255, 255, 255, head);
+  blendPx(operatorFace[7][7], 255, 255, 255, 255);
+  blitFace(*matForOffset(0), operatorFace);
+  blitFace(*matForOffset(8), talentFace);
+}
+
+void renderSolidWhite() {
+  const uint8_t brightness = (40 * 255 + 50) / 100;
+  matrixCamera.setBrightness(brightness);
+  matrixTalent.setBrightness(brightness);
+  matrixCamera.fillScreen(matrixCamera.Color(255, 255, 255));
+  matrixTalent.fillScreen(matrixTalent.Color(255, 255, 255));
+}
+
+void renderOperatorAndTalent() {
+  applyDisplaySettings();
+  const unsigned long now = millis();
+  updateStatusOverlay(now);
+  Adafruit_NeoMatrix* operatorMatrix = matForOffset(0);
+  Adafruit_NeoMatrix* talentMatrix = matForOffset(8);
+  const bool showTally = tallyColourVisible();
+  uint8_t operatorR, operatorG, operatorB, talentR, talentG, talentB;
+  backgroundRgb(*operatorMatrix, showTally, operatorR, operatorG, operatorB);
+  backgroundRgb(*talentMatrix, showTally, talentR, talentG, talentB);
+  Px operatorFace[8][8];
+  Px talentFace[8][8];
+  fillFace(operatorFace, operatorR, operatorG, operatorB);
+  fillFace(talentFace, talentR, talentG, talentB);
+  uint8_t textR, textG, textB;
+  textRgb(*operatorMatrix, textR, textG, textB);
+  drawCrossfadeDigit(operatorFace, textR, textG, textB);
+  textRgb(*talentMatrix, textR, textG, textB);
+  drawCrossfadeDigit(talentFace, textR, textG, textB);
+
+  drawHotspotRing(operatorFace, currentHotspotCoverage());
+  if (statusShownA) {
+    const int head = static_cast<int>((now / 50) % INNER_RING_LEN);
+    drawChase(operatorFace, INNER_RING, INNER_RING_LEN, statusShownR, statusShownG, statusShownB,
+              statusShownA, head);
+  }
+  const uint8_t limitBlink = endStopAlpha(now);
+  if (limitBlink) {
+    for (int i = 0; i < OUTER_RING_LEN; ++i) {
+      blendPx(operatorFace[OUTER_RING[i].y][OUTER_RING[i].x], 255, 255, 255, limitBlink);
+    }
+  }
+  const uint8_t barAlpha = brightnessBarAlpha(now);
+  if (barAlpha) {
+    drawTopBar(operatorFace, 0, scaledPercent(camBgBrightnessPercent), barAlpha);
+    drawTopBar(operatorFace, 1, scaledPercent(talBgBrightnessPercent), barAlpha);
+  }
+  drawSwapOverlay(operatorFace, now);
+  // Visual bottom-right after rotation. Stays on top of rings and the swap shrink.
+  blendPx(operatorFace[7][7], 255, 255, 255, 255);
+  blitFace(*operatorMatrix, operatorFace);
+  blitFace(*talentMatrix, talentFace);
+}
 
 void renderSystem() {
   if (factoryResetPending) {
-    renderFactoryResetPendingUi();
+    if (((millis() / 120) % 2) == 0) renderSolidWhite();
+    else clearDisplays();
     return;
   }
-  if (factoryResetButtonHoldSinceMs != 0 && allFactoryResetButtonsPressed()) {
-    renderFactoryResetButtonHold();
+  if (!bootChaseDone) {
+    renderBootFrame();
     return;
   }
-  if (fillLightActive) {
-    renderFillLight();
-    return;
-  }
-  if (portalFillPreviewActive && captivePortalActive) {
-    renderFillLight();
-    return;
-  }
-  if (statusUi == STATUS_TALLY || statusUi == STATUS_TALLY_GRACE) {
-    renderTallyPanels();
-    return;
-  }
-  renderStatusUi();
-  if (hotspotFeedbackActive()) {
-    renderHotspotFeedbackOverlay();
-  } else if (opSwapFeedbackUntilMs != 0 && millis() < opSwapFeedbackUntilMs) {
-    Adafruit_NeoMatrix* front = matForOffset(0);
-    front->fillRect(localX(0), 0, 8, 8, 0);
-    const uint32_t iconColor = screensSwapped
-                                 ? textColor(*front, 0, 255, 0)
-                                 : textColor(*front, 96, 208, 255);
-    drawSwapIconAt(0, iconColor);
-  }
-}
-
-void renderTallyPanels() {
-  applyDisplaySettings();
-  const int frontX = 0;
-  const int backX = 8;
-  Adafruit_NeoMatrix* backDisplay = matForOffset(backX);
-  const int backLocalX = localX(backX);
-  Adafruit_NeoMatrix* frontDisplay = matForOffset(frontX);
-  const int frontLocalX = localX(frontX);
-  if (hotspotFeedbackActive()) {
-    renderHotspotFeedbackOverlay();
-    return;
-  }
-  if (opSwapFeedbackUntilMs != 0 && millis() < opSwapFeedbackUntilMs) {
-    frontDisplay->fillRect(frontLocalX, 0, 8, 8, 0);
-    const uint32_t iconColor = screensSwapped
-                                 ? textColor(*frontDisplay, 0, 255, 0)
-                                 : textColor(*frontDisplay, 96, 208, 255);
-    drawSwapIconAt(frontX, iconColor);
-    if (talentFillAssist) {
-      backDisplay->fillRect(backLocalX, 0, 8, 8, talentAssistFillColor(*backDisplay));
-    } else {
-      backDisplay->fillRect(backLocalX, 0, 8, 8, selectedTallyColor(*backDisplay));
-      if (!shouldHideCameraDigit()) {
-        drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
-      }
-    }
-    return;
-  }
-
-  if (portalBrightnessTestActive && captivePortalActive) {
-    drawPortalBrightnessTestFace(*frontDisplay, frontX, camTextBrightnessPercent,
-                                 camBgBrightnessPercent);
-    drawPortalBrightnessTestFace(*backDisplay, backX, talTextBrightnessPercent,
-                                 talBgBrightnessPercent);
-    return;
-  }
-
-  // Operator face (offset 0): always tally when in tally mode.
-  frontDisplay->fillRect(frontLocalX, 0, 8, 8, selectedTallyColor(*frontDisplay));
-  if (!shouldHideCameraDigit()) {
-    drawCameraDigit(frontX, targetCameraNum, textColor(*frontDisplay, 255, 255, 255));
-  }
-
-  // Talent face (offset 8): optional white fill assist, else same tally.
-  if (talentFillAssist) {
-    backDisplay->fillRect(backLocalX, 0, 8, 8, talentAssistFillColor(*backDisplay));
-  } else {
-    backDisplay->fillRect(backLocalX, 0, 8, 8, selectedTallyColor(*backDisplay));
-    if (!shouldHideCameraDigit()) {
-      drawCameraDigit(backX, targetCameraNum, textColor(*backDisplay, 255, 255, 255));
-    }
-  }
-}
-
-void drawCameraDigit(int offsetX, int camNum, uint32_t color) {
-  const int digit = abs(camNum) % 10;
-  const int bitmapIndex = (digit == 0) ? 9 : digit - 1;
-  drawFromArray(IMAGES_CHARS, IMAGES_CHARS_LEN, bitmapIndex, offsetX, color);
-}
-
-void drawHotspotIconAt(int offsetX, uint32_t iconColor) {
-  Adafruit_NeoMatrix* m = matForOffset(offsetX);
-  const int lx = localX(offsetX);
-  for (int y = 0; y < 8; y++) {
-    const uint8_t rowb = WIFI_ICON[y];
-    for (int x = 0; x < 8; x++) {
-      if (rowb & (1 << (7 - x))) {
-        const int px = lx + x;
-        if (px >= 0 && px < 8) m->drawPixel(px, y, iconColor);
-      }
-    }
-  }
-}
-
-void drawHotspotIcon(int offsetX, uint8_t red, uint8_t green, uint8_t blue) {
-  Adafruit_NeoMatrix* m = matForOffset(offsetX);
-  drawHotspotIconAt(offsetX, textColor(*m, red, green, blue));
-}
-
-void drawSwapIconAt(int offsetX, uint32_t iconColor) {
-  drawMenuIconAt(offsetX, SWAP_ICON, iconColor);
-}
-
-void drawPortalTallyPreviewBackground(Adafruit_NeoMatrix& matrix, int offsetX, int bgPercent) {
-  const int lx = localX(offsetX);
-  const uint8_t bgPct = effectiveBrightnessPercent(bgPercent);
-  const uint32_t redHalf = colorAtBrightness(matrix, 255, 0, 0, bgPct);
-  const uint32_t greenHalf = colorAtBrightness(matrix, 0, 255, 0, bgPct);
-  for (int y = 0; y < 8; y++) {
-    for (int x = 0; x < 4; x++) {
-      matrix.drawPixel(lx + x, y, redHalf);
-    }
-    for (int x = 4; x < 8; x++) {
-      matrix.drawPixel(lx + x, y, greenHalf);
-    }
-  }
-}
-
-void drawPortalBrightnessTestFace(Adafruit_NeoMatrix& matrix, int offsetX, int textPercent,
-                                  int bgPercent) {
-  drawPortalTallyPreviewBackground(matrix, offsetX, bgPercent);
-  if (!shouldHideCameraDigit()) {
-    const uint8_t textPct = effectiveBrightnessPercent(textPercent);
-    drawCameraDigit(offsetX, targetCameraNum,
-                    colorAtBrightness(matrix, 255, 255, 255, textPct));
-  }
-}
-
-void drawMenuIconAt(int offsetX, const uint8_t icon[8], uint32_t iconColor) {
-  Adafruit_NeoMatrix* m = matForOffset(offsetX);
-  const int lx = localX(offsetX);
-  for (int y = 0; y < 8; y++) {
-    const uint8_t rowb = icon[y];
-    for (int x = 0; x < 8; x++) {
-      if (rowb & (1 << (7 - x))) {
-        const int px = lx + x;
-        if (px >= 0 && px < 8) m->drawPixel(px, y, iconColor);
-      }
-    }
-  }
-}
-
-void hotspotIconRgb(uint8_t& red, uint8_t& green, uint8_t& blue) {
-  if (!captivePortalActive) {
-    red = 0; green = 85; blue = 255;
-    return;
-  }
-  if (isFullyOk()) {
-    red = 255; green = 0; blue = 0;
-    return;
-  }
-  red = 255; green = 255; blue = 255;
-}
-
-bool hotspotFeedbackActive() {
-  return opHotspotFeedbackUntilMs != 0 && millis() < opHotspotFeedbackUntilMs;
-}
-
-void renderHotspotFeedbackOverlay() {
-  uint8_t iconR, iconG, iconB;
-  hotspotIconRgb(iconR, iconG, iconB);
-  for (int offsetX = 0; offsetX <= 8; offsetX += 8) {
-    Adafruit_NeoMatrix* m = matForOffset(offsetX);
-    const int lx = localX(offsetX);
-    m->fillRect(lx, 0, 8, 8, 0);
-    drawHotspotIconAt(offsetX, textColor(*m, iconR, iconG, iconB));
-  }
-}
-
-void showBootSplash() {
-  const uint8_t startupBrightness = (10 * 255 + 50) / 100;
-  matrixCamera.setBrightness(startupBrightness);
-  matrixTalent.setBrightness(startupBrightness);
-  matrixCamera.fillScreen(matrixCamera.Color(255, 0, 0));
-  matrixTalent.fillScreen(matrixTalent.Color(255, 0, 0));
-  showDisplays();
-}
-
-uint8_t statusPulsePercent() {
-  const unsigned long pulsePhase = millis() % STATUS_PULSE_MS;
-  const unsigned long halfPeriod = STATUS_PULSE_MS / 2;
-  const unsigned long risingPhase = (pulsePhase <= halfPeriod)
-                                      ? pulsePhase
-                                      : STATUS_PULSE_MS - pulsePhase;
-  return 2 + ((risingPhase * 8) / halfPeriod);
-}
-
-void renderStatusPulse(uint8_t bgR, uint8_t bgG, uint8_t bgB, bool fillBackground) {
-  const uint8_t pulsePercent = statusPulsePercent();
-  const uint8_t pulseBrightness = (pulsePercent * 255 + 50) / 100;
-  matrixCamera.setBrightness(pulseBrightness);
-  matrixTalent.setBrightness(pulseBrightness);
-  if (fillBackground) {
-    matrixCamera.fillScreen(matrixCamera.Color(bgR, bgG, bgB));
-    matrixTalent.fillScreen(matrixTalent.Color(bgR, bgG, bgB));
-  }
-  uint8_t iconR, iconG, iconB;
-  hotspotIconRgb(iconR, iconG, iconB);
-  drawHotspotIconAt(0, matrixCamera.Color(iconR, iconG, iconB));
-  drawHotspotIconAt(8, matrixTalent.Color(iconR, iconG, iconB));
-}
-
-void renderBootRgb() {
-  const unsigned long elapsedMs = millis() - startupDisplayInitializedMs;
-  const uint8_t phase = elapsedMs / 1000;
-  const uint8_t startupBrightness = (10 * 255 + 50) / 100;
-  matrixCamera.setBrightness(startupBrightness);
-  matrixTalent.setBrightness(startupBrightness);
-  matrixCamera.fillScreen(matrixCamera.Color(phase == 0 ? 255 : 0,
-                                             phase == 1 ? 255 : 0,
-                                             phase == 2 ? 255 : 0));
-  matrixTalent.fillScreen(matrixTalent.Color(phase == 0 ? 255 : 0,
-                                             phase == 1 ? 255 : 0,
-                                             phase == 2 ? 255 : 0));
-}
-
-void renderStatusUi() {
-  switch (statusUi) {
-    case STATUS_BOOT_RGB:
-      renderBootRgb();
-      break;
-    case STATUS_SETUP:
-    case STATUS_WIFI_FAIL:
-      renderStatusPulse(255, 0, 0, true);
-      break;
-    case STATUS_SERVER_DOWN:
-      renderStatusPulse(255, 0, 0, true);
-      break;
-    case STATUS_NO_SERVER:
-      renderStatusPulse(128, 0, 128, true);
-      break;
-    case STATUS_WIFI_CONNECTING:
-    case STATUS_SOCKET_CONNECTING:
-      renderStatusPulse(0, 0, 0, false);
-      break;
-    default:
-      break;
-  }
+  renderOperatorAndTalent();
 }
 
 bool stationWifiConnected() {
@@ -1250,33 +918,27 @@ bool isFullyOk() {
   return stationWifiConnected() && webSocketConfigured && socketConnected;
 }
 
-bool statusRequiresSoftAp() {
-  switch (statusUi) {
+bool statusIsProvisioning(StatusUi status) {
+  switch (status) {
     case STATUS_SETUP:
-    case STATUS_WIFI_FAIL:
+    case STATUS_WIFI_CONNECTING:
+    case STATUS_SOCKET_CONNECTING:
     case STATUS_NO_SERVER:
+    case STATUS_WIFI_FAIL:
     case STATUS_SERVER_DOWN:
       return true;
-    case STATUS_BOOT_RGB:
-      return wifi_ssid.length() == 0 || !everFullyOk;
     default:
       return false;
   }
 }
 
 bool softApDesired() {
-  if (fillLightActive || portalSessionHold) return true;
-  // Setup / fault statuses always need the portal. Clear sticky denial from
-  // finish-config or button-off so the device cannot be stranded with red UI
-  // and SoftAP permanently off.
-  if (statusRequiresSoftAp()) {
-    setHotspotUserDenied(false, "fault/setup needs SoftAP");
-    return true;
-  }
-  if (hotspotUserDenied) return false;
-  if (statusUi == STATUS_TALLY) return apManualHold;
-  if (statusUi == STATUS_TALLY_GRACE) return false;
-  // WIFI_CONNECTING / SOCKET_CONNECTING: keep AP unless user denied.
+  if (apManualHold) return true;
+  if (hotspotIdleSuppressed) return false;
+  if (statusUi == STATUS_BOOT) return false;
+  // A healthy light keeps the hotspot only while it is already up. The idle
+  // timer turns it off after five minutes with no phone connected.
+  if (statusUi == STATUS_TALLY || statusUi == STATUS_TALLY_GRACE) return captivePortalActive;
   return true;
 }
 
@@ -1289,7 +951,7 @@ void syncSoftApPolicy() {
         millis() - portalLastStartAttemptMs >= PORTAL_START_RETRY_MS) {
       startCaptivePortal();
     }
-  } else if (captivePortalActive && !(statusUi == STATUS_TALLY && apManualHold)) {
+  } else if (captivePortalActive) {
     stopHotspotHardware();
   }
 }
@@ -1297,8 +959,8 @@ void syncSoftApPolicy() {
 void updateStatusUi() {
   const StatusUi previous = statusUi;
 
-  if (millis() - startupDisplayInitializedMs < STARTUP_RGB_TEST_MS) {
-    statusUi = STATUS_BOOT_RGB;
+  if (!bootChaseDone) {
+    statusUi = STATUS_BOOT;
   } else {
     const bool wifiOk = stationWifiConnected();
     if (wifi_ssid.length() == 0) {
@@ -1350,20 +1012,18 @@ void updateStatusUi() {
         everFullyOk = true;
         applyDisplaySettings();
       }
-      if (statusUi != STATUS_TALLY) {
-        // Portal mode switch asked to keep the phone on the AP once tally is up.
-        apManualHold = portalSessionHold;
-        portalSessionHold = false;
-      }
-      setHotspotUserDenied(false, "fully OK / tally");
       statusUi = STATUS_TALLY;
     }
   }
 
   if (statusUi != previous) {
     Serial.printf("[status] %s -> %s\n", statusUiName(previous), statusUiName(statusUi));
+    if (statusIsProvisioning(statusUi) && !statusIsProvisioning(previous)) {
+      setHotspotIdleSuppressed(false, "new setup or fault");
+    }
   }
 }
+
 #ifdef C3_MINI_WIFI_COMPAT
 
 void configureC3MiniPortalWiFi() {
@@ -1514,16 +1174,38 @@ void clearSelectedDeviceStateCache() {
   isPreview = false;
 }
 
+void noteCameraCrossfade(int previousCamera, int nextCamera) {
+  if (previousCamera == nextCamera) return;
+  crossfadeFromNum = previousCamera;
+  crossfadeStartMs = millis();
+  crossfadeActive = true;
+}
+
+void showBrightnessBars() {
+  const unsigned long now = millis();
+  if (brightnessBarsStartMs == 0 || now >= brightnessBarsHoldUntilMs + BRIGHTNESS_BAR_OUT_MS) {
+    brightnessBarsStartMs = now;
+  }
+  brightnessBarsHoldUntilMs = now + BRIGHTNESS_BAR_HOLD_MS;
+}
+
+void startSwapAnimation() {
+  swapAnimStartMs = millis();
+  swapAnimActive = true;
+}
+
 void applyLocalCameraSelection(int camera, const char* origin) {
   camera = constrain(camera, CAMERA_NUM_MIN, cameraMax());
   const int previousCamera = targetCameraNum;
   const String previousDeviceId = deviceId;
+  noteCameraCrossfade(previousCamera, camera);
   targetCameraNum = pendingCameraNum = camera;
   pendingServerDeviceId = "";
   pendingServerDeviceIsReassign = false;
-  // Drop previous camera's cached tally so leftovers cannot linger.
-  clearSelectedDeviceStateCache();
   deviceId = deviceIdForCameraNumber(camera);
+  // Keep the current tally colour until the new camera's state arrives.
+  // With no matching device there is nothing to wait for.
+  if (deviceId.length() == 0) clearSelectedDeviceStateCache();
   Serial.printf("[cam] switch %d→%d deviceId=%s (%s)\n", previousCamera, camera,
                 deviceId.length() > 0 ? deviceId.c_str() : "(none)", origin);
   persistDisplaySettings();
@@ -1594,7 +1276,7 @@ void applyServerCameraAssignment(const String& newDeviceId, const char* source) 
   const bool authoritativeReassign = strcmp(source, "reassign") == 0;
   const String previousDeviceId = deviceId;
   const int cameraNumber = cameraNumberForDeviceId(newDeviceId);
-  if (cameraNumber < CAMERA_NUM_MIN || cameraNumber > CAMERA_NUM_ADVANCED_MAX) {
+  if (cameraNumber < CAMERA_NUM_MIN) {
     pendingServerDeviceId = newDeviceId;
     pendingServerDeviceIsReassign = authoritativeReassign;
     deviceId = newDeviceId;
@@ -1614,12 +1296,9 @@ void applyServerCameraAssignment(const String& newDeviceId, const char* source) 
   persistDisplaySettings();
   if (authoritativeReassign) {
     const int previousCamera = targetCameraNum;
-    if (cameraNumber > CAMERA_NUM_NORMAL_MAX) {
-      advancedCamera = true;
-      hideCameraNumber = true;
-    }
-    targetCameraNum = pendingCameraNum = constrain(cameraNumber, CAMERA_NUM_MIN, cameraMax());
-    clearSelectedDeviceStateCache();
+    const int shown = constrain(cameraNumber, CAMERA_NUM_MIN, CAMERA_NUM_MAX);
+    noteCameraCrossfade(previousCamera, shown);
+    targetCameraNum = pendingCameraNum = shown;
     Serial.printf("[cam] switch %d→%d deviceId=%s (reassign)\n", previousCamera,
                   targetCameraNum, deviceId.c_str());
     persistDisplaySettings();
@@ -1866,34 +1545,33 @@ void initNetworkSubsystem() {
   if (preferences.isKey("pass")) {
     wifi_password = preferences.getString("pass", "");
   }
+  if (preferences.isKey("ap_pass")) preferences.remove("ap_pass");
   {
-    const String storedApPass = preferences.isKey("ap_pass")
-                                  ? preferences.getString("ap_pass", "")
-                                  : String("");
-    const String defaultApPass = String("ts") + ap_id_suffix;
-    // Missing / invalid / old fixed default → "ts" + SSID digits.
-    if (storedApPass.length() == 0 ||
-        storedApPass == AP_PASSWORD_LEGACY_DEFAULT ||
-        storedApPass.length() < 8 || storedApPass.length() > 63) {
-      ap_password = defaultApPass;
-      preferences.putString("ap_pass", ap_password);
-    } else {
-      ap_password = storedApPass;
+    const String storedName = preferences.isKey("ap_ssid")
+                                ? preferences.getString("ap_ssid", "")
+                                : String("");
+    bool nameOk = storedName.length() > 0 && storedName.length() <= 32;
+    for (size_t i = 0; nameOk && i < storedName.length(); ++i) {
+      const uint8_t c = static_cast<uint8_t>(storedName[i]);
+      if (c < 0x20 || c == 0x7f) nameOk = false;
     }
+    if (nameOk) ap_ssid = storedName;
   }
+  portalPassword = preferences.isKey("portal_pass")
+                     ? preferences.getString("portal_pass", "")
+                     : String("");
+  if (portalPassword.length() < 4 || portalPassword.length() > 32) portalPassword = "";
   if (preferences.isKey("server_ip")) {
     String storedServer = preferences.getString("server_ip", "");
     if (storedServer.length() > 0) {
       ta_server_ip = storedServer;
     }
   }
-  advancedCamera = preferences.getUChar("adv_cam", 0) != 0;
   hideCameraNumber = preferences.getUChar("hide_cam", 0) != 0;
-  talentFillAssist = preferences.getUChar("tal_fill", 0) != 0;
-  if (advancedCamera) hideCameraNumber = true;
   targetCameraNum = constrain(preferences.getUChar("camera", targetCameraNum),
                               CAMERA_NUM_MIN, cameraMax());
   pendingCameraNum = targetCameraNum;
+  crossfadeFromNum = targetCameraNum;
   deviceId = preferences.isKey("cam_dev_id")
                ? preferences.getString("cam_dev_id", "")
                : String("");
@@ -1913,6 +1591,8 @@ void initNetworkSubsystem() {
   legacyBgPercent = preferences.isKey("bg_pct")
                       ? constrain(preferences.getUChar("bg_pct", legacyTextPercent), 0, 100)
                       : legacyTextPercent;
+  const bool hadCamTxt = preferences.isKey("cam_txt");
+  const bool hadPreset = preferences.isKey("bri_preset");
   if (preferences.isKey("cam_txt")) {
     camTextBrightnessPercent = constrain(preferences.getUChar("cam_txt", legacyTextPercent), 0, 100);
     camBgBrightnessPercent = constrain(preferences.getUChar("cam_bg", legacyBgPercent), 0, 100);
@@ -1922,16 +1602,27 @@ void initNetworkSubsystem() {
     camTextBrightnessPercent = talTextBrightnessPercent = legacyTextPercent;
     camBgBrightnessPercent = talBgBrightnessPercent = legacyBgPercent;
   }
+  if (!hadCamTxt) {
+    camTextBrightnessPercent = DEFAULT_CAM_TEXT;
+    camBgBrightnessPercent = DEFAULT_CAM_BG;
+    talTextBrightnessPercent = DEFAULT_TAL_TEXT;
+    talBgBrightnessPercent = DEFAULT_TAL_BG;
+    brightnessPreset = 1;
+  } else if (!hadPreset) {
+    // Older firmware stored the absolute levels. Keep that look at 100%.
+    brightnessPreset = 2;
+  } else {
+    brightnessPreset = constrain(preferences.getUChar("bri_preset", 1), 0, PRESET_COUNT - 1);
+  }
   preferences.putUChar("cam_txt", camTextBrightnessPercent);
   preferences.putUChar("cam_bg", camBgBrightnessPercent);
   preferences.putUChar("tal_txt", talTextBrightnessPercent);
   preferences.putUChar("tal_bg", talBgBrightnessPercent);
   preferences.putUChar("text_pct", camTextBrightnessPercent);
   preferences.putUChar("bg_pct", camBgBrightnessPercent);
-  preferences.putUChar("bright_schema", 5);
+  preferences.putUChar("bright_schema", 6);
+  preferences.putUChar("bri_preset", brightnessPreset);
   preferences.putUChar("hide_cam", hideCameraNumber ? 1 : 0);
-  preferences.putUChar("adv_cam", advancedCamera ? 1 : 0);
-  preferences.putUChar("tal_fill", talentFillAssist ? 1 : 0);
   if (preferences.isKey("bright_pct")) preferences.remove("bright_pct");
   if (preferences.isKey("brightness")) preferences.remove("brightness");
   const uint8_t storedRotation = constrain(preferences.getUChar("rotation", DEFAULT_CAMERA_ROTATION), 0, 3);
@@ -1943,7 +1634,6 @@ void initNetworkSubsystem() {
   if (preferences.isKey("flip")) preferences.remove("flip");
   syncCommittedBrightness();
   preferences.end();
-  loadFillLightSettings();
   applyDisplaySettings();
   tryImportConfigFromLittleFs();
   Serial.printf("[boot] cfg ssid=%s server=%s cam=%d\n",
@@ -1971,7 +1661,6 @@ void initNetworkSubsystem() {
 }
 
 void maintainNetworkConnections() {
-  if (fillLightActive) return;
   if (wifi_ssid.length() > 0) {
     if (wifiPhase == WIFI_CONNECTING) {
       pollWiFiConnect();
@@ -2022,23 +1711,21 @@ void stopHotspotHardware() {
   Serial.println("[hotspot] SoftAP stop");
   dnsServer.stop();
   captivePortalActive = false;
-  portalBrightnessTestActive = false;
+  hotspotIdleSinceMs = 0;
   WiFi.softAPdisconnect(false);
   WiFi.mode(WIFI_STA);
 }
 
 void stopHotspot() {
-  setHotspotUserDenied(true, "button off");
+  setHotspotIdleSuppressed(true, "hold off");
   apManualHold = false;
-  portalSessionHold = false;
-  fillExitStaAtMs = 0;
-  fillStaDropAtMs = 0;
   stopHotspotHardware();
 }
 
 void enableHotspotFromButton() {
-  setHotspotUserDenied(false, "button on");
-  if (isFullyOk()) apManualHold = true;
+  setHotspotIdleSuppressed(false, "hold on");
+  apManualHold = true;
+  hotspotIdleSinceMs = 0;
   startCaptivePortal();
 }
 
@@ -2080,65 +1767,122 @@ bool loadFaceBrightnessFromForm(int& camText, int& camBg, int& talText, int& tal
   return true;
 }
 
-bool loadFillArgumentsFromForm() {
-  if (!server.hasArg("fill_brightness")) return true;
-  int bri = fillBrightnessPct;
-  int facesArg = fillFaceMask;
-  int modeArg = fillMode;
-  int colArg = fillColourIndex;
-  int fxArg = fillFxIndex;
-  int spdArg = fillFxSpeedPct;
-  if (!boundedIntegerArg("fill_brightness", 0, 100, bri) ||
-      !boundedIntegerArg("fill_faces", 0, 3, facesArg) ||
-      !boundedIntegerArg("fill_mode", 0, 1, modeArg) ||
-      !boundedIntegerArg("fill_fx", 0, static_cast<int>(FILL_FX_COUNT) - 1, fxArg) ||
-      !boundedIntegerArg("fill_fx_speed", 0, 100, spdArg)) {
-    return false;
+bool portalHasPassword() {
+  return portalPassword.length() >= 4 && portalPassword.length() <= 32;
+}
+
+void ensurePortalSession() {
+  if (portalSessionToken.length() == 32) return;
+  char buf[33];
+  for (int i = 0; i < 16; ++i) {
+    snprintf(buf + i * 2, 3, "%02x", static_cast<unsigned>(esp_random() & 0xFF));
   }
-  fillBrightnessPct = bri;
-  fillFaceMask = static_cast<uint8_t>(facesArg);
-  fillMode = modeArg == static_cast<int>(FILL_MODE_FX) ? FILL_MODE_FX : FILL_MODE_COLOUR;
-  fillFxIndex = static_cast<uint8_t>(fxArg);
-  fillFxSpeedPct = static_cast<uint8_t>(spdArg);
-  if (server.hasArg("fill_rgb_r") && server.hasArg("fill_rgb_g") &&
-      server.hasArg("fill_rgb_b")) {
-    int rArg = fillRed;
-    int gArg = fillGreen;
-    int bArg = fillBlue;
-    if (!boundedIntegerArg("fill_rgb_r", 0, 255, rArg) ||
-        !boundedIntegerArg("fill_rgb_g", 0, 255, gArg) ||
-        !boundedIntegerArg("fill_rgb_b", 0, 255, bArg)) {
-      return false;
-    }
-    fillRed = static_cast<uint8_t>(rArg);
-    fillGreen = static_cast<uint8_t>(gArg);
-    fillBlue = static_cast<uint8_t>(bArg);
-  } else if (server.hasArg("fill_colour")) {
-    if (!boundedIntegerArg("fill_colour", 0, static_cast<int>(FILL_COLOUR_COUNT) - 1,
-                           colArg)) {
-      return false;
-    }
-    fillColourIndex = static_cast<uint8_t>(colArg);
-    syncFillRgbFromIndex();
+  buf[32] = '\0';
+  portalSessionToken = String(buf);
+}
+
+String portalCookieToken() {
+  if (!server.hasHeader("Cookie")) return "";
+  const String cookie = server.header("Cookie");
+  const int key = cookie.indexOf("tl=");
+  if (key < 0) return "";
+  int end = cookie.indexOf(';', key);
+  if (end < 0) end = cookie.length();
+  String token = cookie.substring(key + 3, end);
+  token.trim();
+  return token;
+}
+
+bool portalAuthed() {
+  if (!portalHasPassword()) return true;
+  ensurePortalSession();
+  return portalCookieToken() == portalSessionToken;
+}
+
+bool requirePortalAuth() {
+  if (portalAuthed()) return true;
+  server.send(401, "text/plain", "Password required.");
+  return false;
+}
+
+void sendSessionCookie() {
+  ensurePortalSession();
+  server.sendHeader("Set-Cookie",
+                    "tl=" + portalSessionToken + "; Path=/; HttpOnly; SameSite=Lax");
+}
+
+bool acceptableSecret(const String& value) {
+  if (value.length() < 4 || value.length() > 32) return false;
+  for (size_t i = 0; i < value.length(); ++i) {
+    const uint8_t c = static_cast<uint8_t>(value[i]);
+    if (c < 0x20 || c == 0x7f) return false;
   }
   return true;
 }
 
+void handleSession() {
+  ensurePortalSession();
+  JsonDocument result;
+  result["hasPassword"] = portalHasPassword();
+  result["authed"] = portalAuthed();
+  String payload;
+  serializeJson(result, payload);
+  server.send(200, "application/json", payload);
+}
+
+void handlePortalLogin() {
+  if (!portalHasPassword()) {
+    sendSessionCookie();
+    server.send(200, "text/plain", "OK");
+    return;
+  }
+  if (server.arg("pass") != portalPassword) {
+    delay(300);
+    server.send(401, "text/plain", "Wrong password.");
+    return;
+  }
+  sendSessionCookie();
+  server.send(200, "text/plain", "OK");
+}
+
+void handlePortalPassword() {
+  const String pass = server.arg("pass");
+  const String again = server.arg("pass2");
+  if (pass != again || !acceptableSecret(pass)) {
+    server.send(400, "text/plain", "Use 4–32 characters, typed the same way twice.");
+    return;
+  }
+  if (portalHasPassword()) {
+    if (!requirePortalAuth()) return;
+    if (server.arg("current") != portalPassword) {
+      server.send(400, "text/plain", "Current password does not match.");
+      return;
+    }
+  }
+  if (!preferences.begin("tally-store", false)) {
+    server.send(500, "text/plain", "Unable to save password.");
+    return;
+  }
+  preferences.putString("portal_pass", pass);
+  preferences.end();
+  portalPassword = pass;
+  sendSessionCookie();
+  server.send(200, "text/plain", "Password saved.");
+}
+
 bool loadDisplayArguments(int& camera, int& camText, int& camBg, int& talText, int& talBg,
                           int& newCameraRotation, bool& newScreensSwapped,
-                          bool& newHideCameraNumber, bool& newAdvancedCamera) {
-  int advArg = advancedCamera ? 1 : 0;
+                          bool& newHideCameraNumber, int& newPreset) {
   int hideArg = hideCameraNumber ? 1 : 0;
-  if (server.hasArg("advanced_camera")) {
-    if (!boundedIntegerArg("advanced_camera", 0, 1, advArg)) return false;
-  }
   if (server.hasArg("hide_camera_number")) {
     if (!boundedIntegerArg("hide_camera_number", 0, 1, hideArg)) return false;
   }
-  newAdvancedCamera = advArg != 0;
-  newHideCameraNumber = newAdvancedCamera || hideArg != 0;
-  const int camMax = newAdvancedCamera ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
-  if (!boundedIntegerArg("camera", CAMERA_NUM_MIN, camMax, camera) ||
+  newHideCameraNumber = hideArg != 0;
+  newPreset = brightnessPreset;
+  if (server.hasArg("brightness_preset")) {
+    if (!boundedIntegerArg("brightness_preset", 0, PRESET_COUNT - 1, newPreset)) return false;
+  }
+  if (!boundedIntegerArg("camera", CAMERA_NUM_MIN, CAMERA_NUM_MAX, camera) ||
       !loadFaceBrightnessFromForm(camText, camBg, talText, talBg) ||
       !boundedIntegerArg("rotation", 0, 3, newCameraRotation)) return false;
   int swapArg = 0;
@@ -2152,8 +1896,8 @@ bool loadDisplayArguments(int& camera, int& camText, int& camBg, int& talText, i
 }
 
 void applyDisplayArguments(int camText, int camBg, int talText, int talBg, int newCameraRotation,
-                           bool newScreensSwapped, bool newHideCameraNumber,
-                           bool newAdvancedCamera) {
+                           bool newScreensSwapped, bool newHideCameraNumber, int newPreset) {
+  const int previousPreset = brightnessPreset;
   camTextBrightnessPercent = camText;
   camBgBrightnessPercent = camBg;
   talTextBrightnessPercent = talText;
@@ -2161,46 +1905,35 @@ void applyDisplayArguments(int camText, int camBg, int talText, int talBg, int n
   cameraRotation = newCameraRotation;
   const bool swapChanged = screensSwapped != newScreensSwapped;
   screensSwapped = newScreensSwapped;
-  advancedCamera = newAdvancedCamera;
-  hideCameraNumber = newAdvancedCamera ? true : newHideCameraNumber;
+  hideCameraNumber = newHideCameraNumber;
+  brightnessPreset = constrain(newPreset, 0, PRESET_COUNT - 1);
   applyDisplaySettings();
-  if (swapChanged) {
-    // Same on-device cue as double-click SET: cyan = normal, green = swapped.
-    opSwapFeedbackUntilMs = millis() + OP_SWAP_FEEDBACK_MS;
-  }
+  if (swapChanged) startSwapAnimation();
+  if (previousPreset != brightnessPreset) showBrightnessBars();
   refreshSelectedCameraTally("portal");
 }
 
 void previewDisplaySettings() {
-  int camera, camText, camBg, talText, talBg, newCameraRotation;
-  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
+  if (!requirePortalAuth()) return;
+  int camera, camText, camBg, talText, talBg, newCameraRotation, newPreset;
+  bool newScreensSwapped, newHideCameraNumber;
   if (!loadDisplayArguments(camera, camText, camBg, talText, talBg, newCameraRotation,
-                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
+                            newScreensSwapped, newHideCameraNumber, newPreset)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
-  bool brightnessPreview = false;
-  if (server.hasArg("brightness_preview")) {
-    int previewArg = 0;
-    if (!boundedIntegerArg("brightness_preview", 0, 1, previewArg)) {
-      server.send(400, "text/plain", "Invalid display settings.");
-      return;
-    }
-    brightnessPreview = previewArg != 0;
-  }
-  portalBrightnessTestActive = brightnessPreview;
-  portalFillPreviewActive = false;
   applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
-                        newHideCameraNumber, newAdvancedCamera);
+                        newHideCameraNumber, newPreset);
   const int previousCamera = targetCameraNum;
   const int nextCamera = constrain(camera, CAMERA_NUM_MIN, cameraMax());
+  noteCameraCrossfade(previousCamera, nextCamera);
   targetCameraNum = pendingCameraNum = nextCamera;
   pendingServerDeviceId = "";
   pendingServerDeviceIsReassign = false;
   if (previousCamera != nextCamera) {
     const String previousDeviceId = deviceId;
-    clearSelectedDeviceStateCache();
     deviceId = deviceIdForCameraNumber(nextCamera);
+    if (deviceId.length() == 0) clearSelectedDeviceStateCache();
     Serial.printf("[cam] switch %d→%d deviceId=%s (portal preview)\n", previousCamera,
                   nextCamera, deviceId.length() > 0 ? deviceId.c_str() : "(none)");
     if (previousDeviceId.length() > 0 && deviceId.length() > 0 &&
@@ -2215,82 +1948,36 @@ void previewDisplaySettings() {
 }
 
 void saveDisplaySettings() {
-  int camera, camText, camBg, talText, talBg, newCameraRotation;
-  bool newScreensSwapped, newHideCameraNumber, newAdvancedCamera;
+  if (!requirePortalAuth()) return;
+  int camera, camText, camBg, talText, talBg, newCameraRotation, newPreset;
+  bool newScreensSwapped, newHideCameraNumber;
   if (!loadDisplayArguments(camera, camText, camBg, talText, talBg, newCameraRotation,
-                            newScreensSwapped, newHideCameraNumber, newAdvancedCamera)) {
+                            newScreensSwapped, newHideCameraNumber, newPreset)) {
     server.send(400, "text/plain", "Invalid display settings.");
     return;
   }
   applyDisplayArguments(camText, camBg, talText, talBg, newCameraRotation, newScreensSwapped,
-                        newHideCameraNumber, newAdvancedCamera);
+                        newHideCameraNumber, newPreset);
   applyLocalCameraSelection(camera, "portal");
   persistDisplaySettings();
   syncCommittedBrightness();
   server.send(200, "text/plain", "Display settings saved.");
 }
 
-void handleFillState() {
-  JsonDocument result;
-  result["fillBrightness"] = fillBrightnessPct;
-  result["fillFaces"] = fillFaceMask;
-  result["fillMode"] = fillMode;
-  result["fillColour"] = fillColourIndex;
-  result["fillRgbR"] = fillRed;
-  result["fillRgbG"] = fillGreen;
-  result["fillRgbB"] = fillBlue;
-  result["fillFx"] = fillFxIndex;
-  result["fillFxSpeed"] = fillFxSpeedPct;
-  result["fillActive"] = fillLightActive;
-  result["version"] = FIRMWARE_VERSION;
-  result["apSuffix"] = ap_id_suffix;
-  String payload;
-  serializeJson(result, payload);
-  server.send(200, "application/json", payload);
-}
-
-void previewFillSettings() {
-  if (!loadFillArgumentsFromForm()) {
-    server.send(400, "text/plain", "Invalid fill settings.");
-    return;
-  }
-  applyFillMatrixBrightness();
-  applyDisplaySettings();
-  if (!fillLightActive) {
-    portalFillPreviewActive = true;
-  }
-  server.send(200, "text/plain", "Fill preview updated.");
-}
-
-void saveFillSettings() {
-  if (!loadFillArgumentsFromForm()) {
-    server.send(400, "text/plain", "Invalid fill settings.");
-    return;
-  }
-  persistFillLightSettings();
-  persistDisplaySettings();
-  applyFillMatrixBrightness();
-  applyDisplaySettings();
-  if (!fillLightActive) {
-    portalFillPreviewActive = true;
-  }
-  server.send(200, "text/plain", "Fill settings saved.");
-}
-
 void resetRotationSettings() {
+  if (!requirePortalAuth()) return;
   const bool swapChanged = screensSwapped;
   cameraRotation = DEFAULT_CAMERA_ROTATION;
   screensSwapped = false;
   applyDisplaySettings();
   persistDisplaySettings();
-  if (swapChanged) {
-    opSwapFeedbackUntilMs = millis() + OP_SWAP_FEEDBACK_MS;
-  }
+  if (swapChanged) startSwapAnimation();
   refreshSelectedCameraTally("portal");
   server.send(200, "text/plain", "Rotation reset.");
 }
 
 void saveWiFiSettings() {
+  if (!requirePortalAuth()) return;
   const String newSSID = server.arg("ssid");
   const String newPass = server.arg("pass");
   if (!validPortalValue(newSSID, 32) || newPass.length() > 63 ||
@@ -2313,39 +2000,32 @@ void saveWiFiSettings() {
   server.send(200, "text/plain", "Wi-Fi settings saved. Reconnecting...");
 }
 
-bool validSoftApPassword(const String& value) {
-  // WPA2 SoftAP requires 8–63 ASCII characters.
-  if (value.length() < 8 || value.length() > 63) return false;
-  for (size_t i = 0; i < value.length(); ++i) {
-    const uint8_t c = static_cast<uint8_t>(value[i]);
-    if (c < 0x20 || c == 0x7f) return false;
-  }
-  return true;
-}
-
 void saveHotspotSettings() {
-  const String newApPass = server.arg("ap_pass");
-  if (!validSoftApPassword(newApPass)) {
-    server.send(400, "text/plain", "Hotspot password must be 8–63 characters.");
+  if (!requirePortalAuth()) return;
+  const String name = server.arg("ap_ssid");
+  if (!validPortalValue(name, 32)) {
+    server.send(400, "text/plain", "Hotspot name must be 1–32 characters.");
     return;
   }
   if (!preferences.begin("tally-store", false)) {
-    server.send(500, "text/plain", "Unable to save hotspot settings.");
+    server.send(500, "text/plain", "Unable to save hotspot name.");
     return;
   }
-  preferences.putString("ap_pass", newApPass);
+  preferences.putString("ap_ssid", name);
   preferences.end();
-  const bool changed = ap_password != newApPass;
-  ap_password = newApPass;
-  Serial.println("[hotspot] password saved");
+  const bool changed = ap_ssid != name;
+  ap_ssid = name;
+  Serial.printf("[hotspot] name saved ssid=%s\n", ap_ssid.c_str());
   if (changed && captivePortalActive) {
     stopHotspotHardware();
+    apManualHold = true;
     startCaptivePortal();
   }
-  server.send(200, "text/plain", "Hotspot password saved.");
+  server.send(200, "text/plain", "Hotspot name saved.");
 }
 
 void saveServerSettings() {
+  if (!requirePortalAuth()) return;
   const String newServer = server.arg("server");
   if (!validPortalValue(newServer, 253)) {
     server.send(400, "text/plain", "Invalid Tally server setting.");
@@ -2366,22 +2046,15 @@ void saveServerSettings() {
 }
 
 void finishConfiguration() {
+  if (!requirePortalAuth()) return;
   const bool stationConnected = WiFi.status() == WL_CONNECTED;
   JsonDocument result;
   result["stationConnected"] = stationConnected;
   if (stationConnected) result["stationIp"] = WiFi.localIP().toString();
+  result["apSsid"] = ap_ssid;
   String payload;
   serializeJson(result, payload);
   server.send(200, "application/json", payload);
-  // Only suppress SoftAP while station looks OK; fault/setup statuses will
-  // clear this via statusRequiresSoftAp() and bring the portal back.
-  Serial.printf("[hotspot] finish-config stationConnected=%d\n", stationConnected ? 1 : 0);
-  setHotspotUserDenied(stationConnected, "finish-config");
-  apManualHold = false;
-  portalSessionHold = false;
-  fillExitStaAtMs = 0;
-  fillStaDropAtMs = 0;
-  stopHotspotHardware();
 }
 
 bool allFactoryResetButtonsPressed() {
@@ -2392,20 +2065,24 @@ void resetInMemoryAfterFactoryClear() {
   wifi_ssid = "";
   wifi_password = "";
   ta_server_ip = "";
-  ap_password = ap_id_suffix.length() > 0
-                  ? String("ts") + ap_id_suffix
-                  : String(AP_PASSWORD_LEGACY_DEFAULT);
+  ap_ssid = factory_ap_ssid;
+  portalPassword = "";
   deviceId = "";
   listenerClientId = "";
   listenerClientSent = false;
   pendingServerDeviceId = "";
   pendingServerDeviceIsReassign = false;
-  targetCameraNum = pendingCameraNum = 1;
-  camTextBrightnessPercent = camBgBrightnessPercent = 5;
-  talTextBrightnessPercent = talBgBrightnessPercent = 5;
+  targetCameraNum = pendingCameraNum = crossfadeFromNum = 1;
+  crossfadeActive = false;
+  camTextBrightnessPercent = DEFAULT_CAM_TEXT;
+  camBgBrightnessPercent = DEFAULT_CAM_BG;
+  talTextBrightnessPercent = DEFAULT_TAL_TEXT;
+  talBgBrightnessPercent = DEFAULT_TAL_BG;
+  brightnessPreset = 1;
   syncCommittedBrightness();
   cameraRotation = DEFAULT_CAMERA_ROTATION;
   screensSwapped = false;
+  hideCameraNumber = false;
 }
 
 bool clearTallyStoreNvs() {
@@ -2426,47 +2103,30 @@ void scheduleFactoryReset() {
   Serial.println("[reset] settings cleared, restarting soon");
 }
 
-void renderFactoryResetButtonHold() {
-  const uint8_t pulseBrightness = (statusPulsePercent() * 255 + 50) / 100;
-  matrixCamera.setBrightness(pulseBrightness);
-  matrixTalent.setBrightness(pulseBrightness);
-  matrixCamera.fillScreen(matrixCamera.Color(255, 0, 0));
-  matrixTalent.fillScreen(matrixTalent.Color(255, 0, 0));
-}
-
-void renderFactoryResetPendingUi() {
-  const uint8_t startupBrightness = (10 * 255 + 50) / 100;
-  matrixCamera.setBrightness(startupBrightness);
-  matrixTalent.setBrightness(startupBrightness);
-  matrixCamera.fillScreen(matrixCamera.Color(255, 0, 0));
-  matrixTalent.fillScreen(matrixTalent.Color(255, 0, 0));
-}
-
 bool tryBootFactoryResetHold() {
   if (!allFactoryResetButtonsPressed()) return false;
   const unsigned long holdStartMs = millis();
   Serial.println("[reset] boot hold: UP+DOWN");
   while (allFactoryResetButtonsPressed()) {
     const unsigned long elapsedMs = millis() - holdStartMs;
-    if (elapsedMs >= FACTORY_RESET_BUTTON_HOLD_MS) {
+    if (elapsedMs >= FACTORY_RESET_COMBO_MS) {
       if (!clearTallyStoreNvs()) {
         Serial.println("[reset] boot hold: NVS clear failed");
         return false;
       }
-      renderFactoryResetPendingUi();
+      renderSolidWhite();
       showDisplays();
       Serial.println("[reset] boot hold: factory reset");
       delay(FACTORY_RESET_RESTART_DELAY_MS);
       ESP.restart();
     }
-    renderFactoryResetButtonHold();
-    showDisplays();
-    delay(30);
+    delay(20);
   }
   return false;
 }
 
 void resetAllSettings() {
+  if (!requirePortalAuth()) return;
   if (!clearTallyStoreNvs()) {
     server.send(500, "text/plain", "Unable to clear saved settings.");
     return;
@@ -2478,6 +2138,7 @@ void resetAllSettings() {
 }
 
 void handleWiFiScan() {
+  if (!requirePortalAuth()) return;
   WiFi.mode(captivePortalActive ? WIFI_AP_STA : WIFI_STA);
   const int count = WiFi.scanNetworks(false, true);
   JsonDocument result;
@@ -2493,49 +2154,55 @@ void handleWiFiScan() {
 }
 
 void handleDisplayState() {
+  if (!portalAuthed()) {
+    JsonDocument locked;
+    locked["locked"] = true;
+    locked["hasPassword"] = true;
+    String payload;
+    serializeJson(locked, payload);
+    server.send(200, "application/json", payload);
+    return;
+  }
   JsonDocument result;
+  result["locked"] = false;
+  result["hasPassword"] = portalHasPassword();
   result["camera"] = targetCameraNum;
+  result["cameraMin"] = CAMERA_NUM_MIN;
+  result["cameraMax"] = cameraMax();
   result["ssid"] = wifi_ssid;
   result["server"] = ta_server_ip;
   result["camTextBrightness"] = camTextBrightnessPercent;
   result["camBgBrightness"] = camBgBrightnessPercent;
   result["talTextBrightness"] = talTextBrightnessPercent;
   result["talBgBrightness"] = talBgBrightnessPercent;
-  result["textBrightness"] = camTextBrightnessPercent;
-  result["backgroundBrightness"] = camBgBrightnessPercent;
+  result["brightnessPreset"] = brightnessPreset;
+  JsonArray scales = result["presetScales"].to<JsonArray>();
+  for (int i = 0; i < PRESET_COUNT; ++i) scales.add(PRESET_SCALE_PCT[i]);
   result["rotation"] = cameraRotation;
   result["screenSwap"] = screensSwapped;
-  result["hideCameraNumber"] = shouldHideCameraDigit();
-  result["advancedCamera"] = advancedCamera;
-  result["cameraMax"] = cameraMax();
+  result["hideCameraNumber"] = hideCameraNumber;
   result["version"] = FIRMWARE_VERSION;
-  result["apPass"] = ap_password;
+  result["apSsid"] = ap_ssid;
+  result["factorySsid"] = factory_ap_ssid;
   result["apSuffix"] = ap_id_suffix;
-  result["fillActive"] = fillLightActive;
+  result["stationConnected"] = stationWifiConnected();
+  if (stationWifiConnected()) result["stationIp"] = WiFi.localIP().toString();
   String payload;
   serializeJson(result, payload);
   server.send(200, "application/json", payload);
 }
 
-void handleFillModeEnter() {
-  // Portal must not switch Fill/Tally. Hold SET still calls toggleFillLightMode().
-  server.send(403, "text/plain", "Use the SET button to change mode.");
-}
-
-void handleFillModeExit() {
-  server.send(403, "text/plain", "Use the SET button to change mode.");
-}
-
 void fillConfigExportDocument(JsonDocument& doc) {
   doc["format"] = "tallighty-config";
-  doc["version"] = 1;
+  doc["version"] = 2;
   doc["firmware"] = FIRMWARE_VERSION;
   doc["apSuffix"] = ap_id_suffix;
   JsonObject wifi = doc["wifi"].to<JsonObject>();
   wifi["ssid"] = wifi_ssid;
   wifi["pass"] = wifi_password;
+  // Recorded for the owner. Import ignores it so cloned units keep their own name.
   JsonObject hotspot = doc["hotspot"].to<JsonObject>();
-  hotspot["pass"] = ap_password;
+  hotspot["ssid"] = ap_ssid;
   JsonObject serverCfg = doc["server"].to<JsonObject>();
   serverCfg["ip"] = ta_server_ip;
   JsonObject display = doc["display"].to<JsonObject>();
@@ -2544,25 +2211,14 @@ void fillConfigExportDocument(JsonDocument& doc) {
   display["camBgBrightness"] = camBgBrightnessPercent;
   display["talTextBrightness"] = talTextBrightnessPercent;
   display["talBgBrightness"] = talBgBrightnessPercent;
+  display["brightnessPreset"] = brightnessPreset;
   display["rotation"] = cameraRotation;
   display["screenSwap"] = screensSwapped;
   display["hideCameraNumber"] = hideCameraNumber;
-  display["advancedCamera"] = advancedCamera;
-  display["talentFillAssist"] = talentFillAssist;
-  JsonObject fill = doc["fill"].to<JsonObject>();
-  fill["brightness"] = fillBrightnessPct;
-  fill["faces"] = fillFaceMask;
-  fill["mode"] = fillMode;
-  fill["colour"] = fillColourIndex;
-  JsonObject fillRgb = fill["rgb"].to<JsonObject>();
-  fillRgb["r"] = fillRed;
-  fillRgb["g"] = fillGreen;
-  fillRgb["b"] = fillBlue;
-  fill["fx"] = fillFxIndex;
-  fill["fxSpeed"] = fillFxSpeedPct;
 }
 
 void handleConfigExport() {
+  if (!requirePortalAuth()) return;
   JsonDocument doc;
   fillConfigExportDocument(doc);
   String payload;
@@ -2617,14 +2273,13 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     return false;
   }
   const int fileVersion = doc["version"] | 1;
-  if (fileVersion < 1 || fileVersion > 1) {
+  if (fileVersion < 1 || fileVersion > 2) {
     error = "Unsupported config version.";
     return false;
   }
 
   String newSsid = wifi_ssid;
   String newWifiPass = wifi_password;
-  String newApPass = ap_password;
   String newServer = ta_server_ip;
   int newCamera = targetCameraNum;
   int newCamText = camTextBrightnessPercent;
@@ -2632,19 +2287,9 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   int newTalText = talTextBrightnessPercent;
   int newTalBg = talBgBrightnessPercent;
   int newRotation = cameraRotation;
+  int newPreset = brightnessPreset;
   bool newSwap = screensSwapped;
   bool newHide = hideCameraNumber;
-  bool newAdv = advancedCamera;
-  bool newTalFill = talentFillAssist;
-  int newFillBri = fillBrightnessPct;
-  uint8_t newFillFaces = fillFaceMask;
-  uint8_t newFillMode = fillMode;
-  uint8_t newFillCol = fillColourIndex;
-  uint8_t newFillR = fillRed;
-  uint8_t newFillG = fillGreen;
-  uint8_t newFillB = fillBlue;
-  uint8_t newFillFx = fillFxIndex;
-  uint8_t newFillFxSpeed = fillFxSpeedPct;
 
   if (doc["wifi"].is<JsonObject>()) {
     JsonObject wifi = doc["wifi"].as<JsonObject>();
@@ -2665,17 +2310,8 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     }
   }
 
-  if (doc["hotspot"].is<JsonObject>()) {
-    JsonObject hotspot = doc["hotspot"].as<JsonObject>();
-    if (hotspot["pass"].is<const char*>()) {
-      newApPass = String(hotspot["pass"].as<const char*>());
-      if (newApPass.length() < 8 || newApPass.length() > 63 ||
-          !validPortalValue(newApPass, 63)) {
-        error = "Invalid hotspot password.";
-        return false;
-      }
-    }
-  }
+  // hotspot.ssid and hotspot.pass are intentionally ignored so a cloned
+  // file cannot rename this unit or revive the old hotspot password.
 
   if (doc["server"].is<JsonObject>()) {
     JsonObject serverCfg = doc["server"].as<JsonObject>();
@@ -2690,12 +2326,11 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
 
   if (doc["display"].is<JsonObject>()) {
     JsonObject display = doc["display"].as<JsonObject>();
-    if (!display["advancedCamera"].isNull()) newAdv = display["advancedCamera"].as<bool>();
     if (!display["hideCameraNumber"].isNull()) newHide = display["hideCameraNumber"].as<bool>();
-    if (!display["talentFillAssist"].isNull()) {
-      newTalFill = display["talentFillAssist"].as<bool>();
-    }
     if (!display["screenSwap"].isNull()) newSwap = display["screenSwap"].as<bool>();
+    if (!display["brightnessPreset"].isNull()) {
+      newPreset = constrain(display["brightnessPreset"].as<int>(), 0, PRESET_COUNT - 1);
+    }
     if (!display["rotation"].isNull()) {
       newRotation = constrain(display["rotation"].as<int>(), 0, 3);
     }
@@ -2711,42 +2346,10 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
     if (!display["talBgBrightness"].isNull()) {
       newTalBg = constrain(display["talBgBrightness"].as<int>(), 0, 100);
     }
-    if (newAdv) newHide = true;
-    const int camMax = newAdv ? CAMERA_NUM_ADVANCED_MAX : CAMERA_NUM_NORMAL_MAX;
     if (!display["camera"].isNull()) {
-      newCamera = constrain(display["camera"].as<int>(), CAMERA_NUM_MIN, camMax);
+      newCamera = constrain(display["camera"].as<int>(), CAMERA_NUM_MIN, CAMERA_NUM_MAX);
     } else {
-      newCamera = constrain(newCamera, CAMERA_NUM_MIN, camMax);
-    }
-  }
-
-  if (doc["fill"].is<JsonObject>()) {
-    JsonObject fill = doc["fill"].as<JsonObject>();
-    if (!fill["brightness"].isNull()) {
-      newFillBri = constrain(fill["brightness"].as<int>(), 0, 100);
-    }
-    if (!fill["faces"].isNull()) {
-      newFillFaces = constrain(fill["faces"].as<int>(), 0, 3);
-    }
-    if (!fill["mode"].isNull()) {
-      newFillMode = fill["mode"].as<int>() == FILL_MODE_FX ? FILL_MODE_FX : FILL_MODE_COLOUR;
-    }
-    if (!fill["colour"].isNull()) {
-      newFillCol = static_cast<uint8_t>(fill["colour"].as<int>() % FILL_COLOUR_COUNT);
-    }
-    if (fill["rgb"].is<JsonObject>()) {
-      JsonObject rgb = fill["rgb"].as<JsonObject>();
-      if (!rgb["r"].isNull()) newFillR = constrain(rgb["r"].as<int>(), 0, 255);
-      if (!rgb["g"].isNull()) newFillG = constrain(rgb["g"].as<int>(), 0, 255);
-      if (!rgb["b"].isNull()) newFillB = constrain(rgb["b"].as<int>(), 0, 255);
-    } else if (!fill["colour"].isNull()) {
-      fillColourRgb(newFillCol, newFillR, newFillG, newFillB);
-    }
-    if (!fill["fx"].isNull()) {
-      newFillFx = static_cast<uint8_t>(fill["fx"].as<int>() % FILL_FX_COUNT);
-    }
-    if (!fill["fxSpeed"].isNull()) {
-      newFillFxSpeed = constrain(fill["fxSpeed"].as<int>(), 0, 100);
+      newCamera = constrain(newCamera, CAMERA_NUM_MIN, CAMERA_NUM_MAX);
     }
   }
 
@@ -2756,36 +2359,26 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
   }
   preferences.putString("ssid", newSsid);
   preferences.putString("pass", newWifiPass);
-  preferences.putString("ap_pass", newApPass);
+  if (preferences.isKey("ap_pass")) preferences.remove("ap_pass");
   preferences.putString("server_ip", newServer);
   preferences.end();
 
   wifi_ssid = newSsid;
   wifi_password = newWifiPass;
-  ap_password = newApPass;
   ta_server_ip = newServer;
-  advancedCamera = newAdv;
   hideCameraNumber = newHide;
-  talentFillAssist = newTalFill;
+  const bool swapChanged = screensSwapped != newSwap;
   screensSwapped = newSwap;
   cameraRotation = newRotation;
+  brightnessPreset = newPreset;
   camTextBrightnessPercent = newCamText;
   camBgBrightnessPercent = newCamBg;
   talTextBrightnessPercent = newTalText;
   talBgBrightnessPercent = newTalBg;
-  fillBrightnessPct = newFillBri;
-  fillFaceMask = newFillFaces;
-  fillMode = newFillMode;
-  fillColourIndex = newFillCol;
-  fillRed = newFillR;
-  fillGreen = newFillG;
-  fillBlue = newFillB;
-  fillFxIndex = newFillFx;
-  fillFxSpeedPct = newFillFxSpeed;
   syncCommittedBrightness();
   persistDisplaySettings();
-  persistFillLightSettings();
   applyDisplaySettings();
+  if (swapChanged) startSwapAnimation();
   applyLocalCameraSelection(newCamera, "config import");
   configureWebSocket();
   configurationApplyPending = true;
@@ -2794,6 +2387,7 @@ bool applyImportedConfig(JsonDocument& doc, String& error) {
 }
 
 void handleConfigImport() {
+  if (!requirePortalAuth()) return;
   if (server.method() != HTTP_POST) {
     server.send(405, "text/plain", "POST only.");
     return;
@@ -2863,6 +2457,7 @@ void tryImportConfigFromLittleFs() {
 }
 
 void handleOtaStatus() {
+  if (!requirePortalAuth()) return;
   JsonDocument result;
   result["version"] = FIRMWARE_VERSION;
   result["hostname"] = device_hostname;
@@ -2903,14 +2498,20 @@ static void handleOtaUpload(int command) {
 }
 
 void handleOtaFirmwareUpload() {
+  if (!portalAuthed()) return;
   handleOtaUpload(U_FLASH);
 }
 
 void handleOtaFilesystemUpload() {
+  if (!portalAuthed()) return;
   handleOtaUpload(U_SPIFFS);
 }
 
 static void handleOtaFinish(const char *label) {
+  if (!portalAuthed()) {
+    server.send(401, "text/plain", "Password required.");
+    return;
+  }
   if (Update.hasError()) {
     server.send(500, "text/plain", Update.errorString());
     return;
@@ -2939,6 +2540,7 @@ void applyOtaReboot() {
 }
 
 void handleDevicesList() {
+  if (!requirePortalAuth()) return;
   if (socketBegun && socketConnected) {
     socket.sendEVENT("[\"devices\"]");
   }
@@ -2966,8 +2568,8 @@ void startCaptivePortal() {
   Serial.printf("[hotspot] SoftAP start ssid=%s hostname=%s\n",
                 ap_ssid.c_str(), device_hostname.c_str());
   Serial.flush();
-  WiFi.mode(fillLightActive ? WIFI_AP : WIFI_AP_STA);
-  if (!fillLightActive && device_hostname.length() > 0) {
+  WiFi.mode(WIFI_AP_STA);
+  if (device_hostname.length() > 0) {
     WiFi.setHostname(device_hostname.c_str());
   }
 #ifdef C3_MINI_WIFI_COMPAT
@@ -2977,7 +2579,8 @@ void startCaptivePortal() {
   if (!WiFi.softAPConfig(AP_IP, AP_GW, AP_MASK)) {
     Serial.println("[hotspot] softAPConfig FAILED (continuing)");
   }
-  if (!WiFi.softAP(ap_ssid.c_str(), ap_password.c_str())) {
+  // Open network. The portal password is separate from the hotspot.
+  if (!WiFi.softAP(ap_ssid.c_str())) {
     Serial.println("[hotspot] SoftAP start FAILED");
     Serial.flush();
     return;
@@ -2994,6 +2597,7 @@ void startCaptivePortal() {
   }
   startConfigWebServer();
   captivePortalActive = true;
+  hotspotIdleSinceMs = millis();
   Serial.printf("[hotspot] SoftAP OK ip=%s (expect %s)\n",
                 activeApIP.toString().c_str(), AP_IP.toString().c_str());
   Serial.flush();
@@ -3004,8 +2608,6 @@ void startConfigWebServer() {
     server.on("/", HTTP_GET, handlePortalPage);
     server.on("/index.html", HTTP_GET, handleTallyPortalPage);
     server.on("/tally", HTTP_GET, handleTallyPortalPage);
-    server.on("/fill", HTTP_GET, handleFillPortalPage);
-    server.on("/fill.html", HTTP_GET, handleFillPortalPage);
     server.on("/portal-theme.css", HTTP_GET, handlePortalThemeCss);
     // Captive-portal OS probes (Android / iOS / Windows / Kindle). Serve the
     // setup HTML with 200 so mini-browsers show the page (302 alone is flaky).
@@ -3018,16 +2620,14 @@ void startConfigWebServer() {
     server.on("/fwlink/", HTTP_ANY, handlePortalPage);
     server.on("/canonical.html", HTTP_ANY, handlePortalPage);
     server.on("/success.txt", HTTP_ANY, handlePortalPage);
+    server.on("/session", HTTP_GET, handleSession);
+    server.on("/portal-login", HTTP_POST, handlePortalLogin);
+    server.on("/portal-password", HTTP_POST, handlePortalPassword);
     server.on("/scan", HTTP_GET, handleWiFiScan);
     server.on("/display-state", HTTP_GET, handleDisplayState);
-    server.on("/fill-state", HTTP_GET, handleFillState);
     server.on("/devices", HTTP_GET, handleDevicesList);
     server.on("/preview-display", HTTP_POST, previewDisplaySettings);
     server.on("/save-display", HTTP_POST, saveDisplaySettings);
-    server.on("/preview-fill", HTTP_POST, previewFillSettings);
-    server.on("/save-fill", HTTP_POST, saveFillSettings);
-    server.on("/mode/fill/enter", HTTP_POST, handleFillModeEnter);
-    server.on("/mode/fill/exit", HTTP_POST, handleFillModeExit);
     server.on("/reset-rotation", HTTP_POST, resetRotationSettings);
     server.on("/save-wifi", HTTP_POST, saveWiFiSettings);
     server.on("/save-hotspot", HTTP_POST, saveHotspotSettings);
@@ -3048,6 +2648,8 @@ void startConfigWebServer() {
       }
     });
     portalRoutesRegistered = true;
+    const char* headerKeys[] = {"Cookie"};
+    server.collectHeaders(headerKeys, 1);
   }
   if (!configWebServerActive) {
     server.begin();
@@ -3064,18 +2666,23 @@ void maintainCaptivePortal() {
   }
 }
 
-void applyPendingFillExitStation() {
-  if (fillExitStaAtMs == 0 || millis() < fillExitStaAtMs) return;
-  fillExitStaAtMs = 0;
-  if (fillLightActive || wifi_ssid.length() == 0) return;
-  startWiFiConnect();
-}
-
-void applyPendingFillStaDrop() {
-  if (fillStaDropAtMs == 0 || millis() < fillStaDropAtMs) return;
-  fillStaDropAtMs = 0;
-  if (!fillLightActive) return;
-  WiFi.disconnect(false, false);
+void pollHotspotIdle() {
+  if (!captivePortalActive) {
+    hotspotIdleSinceMs = 0;
+    return;
+  }
+  if (WiFi.softAPgetStationNum() > 0) {
+    hotspotIdleSinceMs = 0;
+    return;
+  }
+  const unsigned long now = millis();
+  if (hotspotIdleSinceMs == 0) hotspotIdleSinceMs = now;
+  if (now - hotspotIdleSinceMs >= HOTSPOT_IDLE_MS) {
+    Serial.println("[hotspot] idle timeout, stopping");
+    apManualHold = false;
+    setHotspotIdleSuppressed(true, "idle timeout");
+    stopHotspotHardware();
+  }
 }
 
 void applySavedNetworkConfiguration() {
@@ -3103,256 +2710,136 @@ void applyFactoryReset() {
   ESP.restart();
 }
 
-void handleButtons() {
-  static bool lastUpState = HIGH;
-  static bool lastSetState = HIGH;
-  static bool lastDownState = HIGH;
-  static uint8_t upClickCount = 0;
-  static uint8_t downClickCount = 0;
-  static uint8_t setClickCount = 0;
-  static unsigned long upPendingUntilMs = 0;
-  static unsigned long downPendingUntilMs = 0;
-  static unsigned long setPendingUntilMs = 0;
-  static unsigned long setHoldSinceMs = 0;
-  static bool setHoldConsumed = false;
-  static unsigned long upHoldSinceMs = 0;
-  static bool upHoldConsumed = false;
-  static unsigned long upBrightnessRepeatMs = 0;
-  static unsigned long downHoldSinceMs = 0;
-  static bool downHoldConsumed = false;
-  static unsigned long downBrightnessRepeatMs = 0;
-  static unsigned long lastDebounceTimeUp = 0;
-  static unsigned long lastDebounceTimeSet = 0;
-  static unsigned long lastDebounceTimeDown = 0;
-  static bool setStable = HIGH;
-  static bool upStable = HIGH;
-  static bool downStable = HIGH;
+DebouncedButton btnUp = {PIN_BUTTON_UP, false, false, 0};
+DebouncedButton btnSet = {PIN_BUTTON_SET, false, false, 0};
+DebouncedButton btnDown = {PIN_BUTTON_DOWN, false, false, 0};
 
-  bool readingUp = digitalRead(PIN_BUTTON_UP);
-  bool readingSet = digitalRead(PIN_BUTTON_SET);
-  bool readingDown = digitalRead(PIN_BUTTON_DOWN);
-  unsigned long currentTime = millis();
-  const bool factoryResetCombo = readingUp == LOW && readingDown == LOW;
-  if (factoryResetCombo) {
-    if (factoryResetButtonHoldSinceMs == 0) factoryResetButtonHoldSinceMs = currentTime;
+BtnEdge pollButton(DebouncedButton& button, unsigned long now) {
+  const bool reading = digitalRead(button.pin) == LOW;
+  if (reading != button.lastReading) {
+    button.lastReading = reading;
+    button.changedMs = now;
+  }
+  if ((now - button.changedMs) >= BUTTON_DEBOUNCE_MS && reading != button.down) {
+    button.down = reading;
+    return button.down ? BTN_PRESSED : BTN_RELEASED;
+  }
+  return BTN_NONE;
+}
+
+void seedButton(DebouncedButton& button, unsigned long now) {
+  button.down = digitalRead(button.pin) == LOW;
+  button.lastReading = button.down;
+  button.changedMs = now;
+}
+
+void cycleBrightnessPreset() {
+  brightnessPreset = (brightnessPreset + 1) % PRESET_COUNT;
+  applyDisplaySettings();
+  persistDisplaySettings();
+  showBrightnessBars();
+}
+
+void stepCamera(int delta) {
+  const int next = targetCameraNum + delta;
+  if (next < CAMERA_NUM_MIN || next > CAMERA_NUM_MAX) {
+    endStopUntilMs = millis() + ENDSTOP_MS;
+    return;
+  }
+  applyLocalCameraSelection(next, delta < 0 ? "op up" : "op down");
+}
+
+void preloadOrientation() {
+  if (!preferences.begin("tally-store", true)) return;
+  cameraRotation = constrain(preferences.getUChar("rotation", DEFAULT_CAMERA_ROTATION), 0, 3);
+  screensSwapped = preferences.getUChar("screen_swap", 0) != 0;
+  preferences.end();
+  applyDisplaySettings();
+}
+
+void playBootChase() {
+  preloadOrientation();
+  bootChaseStartMs = millis();
+  while (millis() - bootChaseStartMs < BOOT_CHASE_MS) {
+    renderBootFrame();
+    showDisplays();
+    delay(20);
+  }
+  bootChaseDone = true;
+  renderBootFrame();
+  showDisplays();
+}
+
+void handleButtons() {
+  static bool seeded = false;
+  static bool setHolding = false;
+  static bool setHoldFired = false;
+  static unsigned long setDownMs = 0;
+  const unsigned long now = millis();
+  if (!seeded) {
+    seedButton(btnUp, now);
+    seedButton(btnSet, now);
+    seedButton(btnDown, now);
+    seeded = true;
+    return;
+  }
+
+  const BtnEdge upEdge = pollButton(btnUp, now);
+  const BtnEdge setEdge = pollButton(btnSet, now);
+  const BtnEdge downEdge = pollButton(btnDown, now);
+
+  if (btnUp.down && btnDown.down) {
+    if (factoryResetButtonHoldSinceMs == 0) factoryResetButtonHoldSinceMs = now;
+    if (setHolding && !setHoldFired) {
+      hsGesture = HS_REVERT;
+      hsRevertFrom = holdCoverage(now);
+      hsRevertTo = captivePortalActive ? 255 : 0;
+      hsGestureStartMs = now;
+      setHolding = false;
+    }
     if (!factoryResetPending &&
-        currentTime - factoryResetButtonHoldSinceMs >= FACTORY_RESET_BUTTON_HOLD_MS) {
+        now - factoryResetButtonHoldSinceMs >= FACTORY_RESET_COMBO_MS) {
       scheduleFactoryReset();
     }
-    upClickCount = 0;
-    downClickCount = 0;
-    setClickCount = 0;
-    setHoldSinceMs = 0;
-    setHoldConsumed = false;
-    upHoldSinceMs = 0;
-    upHoldConsumed = false;
-    downHoldSinceMs = 0;
-    downHoldConsumed = false;
-    lastUpState = readingUp;
-    lastSetState = readingSet;
-    lastDownState = readingDown;
     return;
   }
   factoryResetButtonHoldSinceMs = 0;
 
-  if (readingSet != lastSetState) {
-    lastDebounceTimeSet = currentTime;
-  }
-  if ((currentTime - lastDebounceTimeSet) > BUTTON_CLICK_DEBOUNCE_MS &&
-      readingSet != setStable) {
-    const bool wasSet = setStable;
-    setStable = readingSet;
-    if (wasSet == HIGH && setStable == LOW) {
-      setHoldSinceMs = currentTime;
-      setHoldConsumed = false;
-    } else if (wasSet == LOW && setStable == HIGH) {
-      if (setHoldConsumed) {
-        setHoldSinceMs = 0;
-      } else if (fillLightActive) {
-        setClickCount = 1;
-        setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-      } else if (setClickCount == 0) {
-        setClickCount = 1;
-        setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-      } else if (setClickCount == 1) {
-        setClickCount = 2;
-        setPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
+  // PCB is mounted upside down: UP decreases the camera, DOWN increases it.
+  if (upEdge == BTN_PRESSED && !btnDown.down) stepCamera(-1);
+  if (downEdge == BTN_PRESSED && !btnUp.down) stepCamera(1);
+
+  if (setEdge == BTN_PRESSED) {
+    setHolding = true;
+    setHoldFired = false;
+    setDownMs = now;
+    hsGesture = HS_HOLD;
+    hsHoldTurningOn = !captivePortalActive;
+    hsGestureStartMs = now;
+  } else if (setEdge == BTN_RELEASED && setHolding) {
+    if (!setHoldFired) {
+      const unsigned long held = now - setDownMs;
+      if (held <= SET_TAP_MAX_MS) {
+        hsGesture = HS_IDLE;
+        cycleBrightnessPreset();
       } else {
-        setClickCount = 0;
-        setPendingUntilMs = 0;
+        hsGesture = HS_REVERT;
+        hsRevertFrom = holdCoverage(now);
+        hsRevertTo = captivePortalActive ? 255 : 0;
+        hsGestureStartMs = now;
       }
-      setHoldSinceMs = 0;
-    }
-  }
-  if (setStable == LOW && !setHoldConsumed && setHoldSinceMs != 0 &&
-      currentTime - setHoldSinceMs >= FILL_LIGHT_HOLD_MS) {
-    setHoldConsumed = true;
-    setClickCount = 0;
-    setPendingUntilMs = 0;
-    upClickCount = 0;
-    downClickCount = 0;
-    toggleFillLightMode();
-  }
-
-  if (readingUp != lastUpState) {
-    lastDebounceTimeUp = currentTime;
-  }
-  if ((currentTime - lastDebounceTimeUp) > BUTTON_CLICK_DEBOUNCE_MS &&
-      readingUp != upStable) {
-    const bool wasUp = upStable;
-    upStable = readingUp;
-    if (wasUp == HIGH && upStable == LOW) {
-      upHoldSinceMs = currentTime;
-      upHoldConsumed = false;
-      upBrightnessRepeatMs = 0;
-      if (upClickCount == 0) {
-        upClickCount = 1;
-        upPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-      } else if (fillLightActive) {
-        upClickCount = 0;
-        upPendingUntilMs = 0;
-      } else {
-        upClickCount = 0;
-        cameraRotation = (cameraRotation + 1) % 4;
-        applyDisplaySettings();
-        persistDisplaySettings();
-      }
-    } else if (wasUp == LOW && upStable == HIGH) {
-      if (upHoldConsumed) {
-        upClickCount = 0;
-        upPendingUntilMs = 0;
-        if (fillLightActive) {
-          persistFillLightSettings();
-        }
-      }
-      upHoldSinceMs = 0;
-      upHoldConsumed = false;
-    }
-  }
-
-  if (fillLightActive && upStable == LOW && upHoldSinceMs != 0) {
-    if (!upHoldConsumed && currentTime - upHoldSinceMs >= FILL_BRIGHTNESS_HOLD_MS) {
-      upHoldConsumed = true;
-      upClickCount = 0;
-      upPendingUntilMs = 0;
-      adjustFillBrightness(-FILL_BRIGHTNESS_STEP);
-      upBrightnessRepeatMs = currentTime;
-    } else if (upHoldConsumed && currentTime - upBrightnessRepeatMs >= FILL_BRIGHTNESS_REPEAT_MS) {
-      adjustFillBrightness(-FILL_BRIGHTNESS_STEP);
-      upBrightnessRepeatMs = currentTime;
-    }
-  } else if (!fillLightActive && upStable == LOW && upHoldSinceMs != 0 && !upHoldConsumed &&
-             currentTime - upHoldSinceMs >= HOTSPOT_BUTTON_HOLD_MS) {
-    upHoldConsumed = true;
-    upClickCount = 0;
-    upPendingUntilMs = 0;
-    if (captivePortalActive) {
-      stopHotspot();
     } else {
-      enableHotspotFromButton();
+      hsGesture = HS_IDLE;
     }
-    opHotspotFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
+    setHolding = false;
   }
 
-  if (readingDown != lastDownState) {
-    lastDebounceTimeDown = currentTime;
+  if (setHolding && !setHoldFired && now - setDownMs >= HOTSPOT_HOLD_MS) {
+    setHoldFired = true;
+    if (hsHoldTurningOn) enableHotspotFromButton();
+    else stopHotspot();
+    hsGesture = HS_IDLE;
   }
-  if ((currentTime - lastDebounceTimeDown) > BUTTON_CLICK_DEBOUNCE_MS &&
-      readingDown != downStable) {
-    const bool wasDown = downStable;
-    downStable = readingDown;
-    if (wasDown == HIGH && downStable == LOW) {
-      downHoldSinceMs = currentTime;
-      downHoldConsumed = false;
-      downBrightnessRepeatMs = 0;
-      if (downClickCount == 0) {
-        downClickCount = 1;
-        downPendingUntilMs = currentTime + BUTTON_DOUBLE_MS;
-      } else if (fillLightActive) {
-        downClickCount = 0;
-        downPendingUntilMs = 0;
-      } else {
-        downClickCount = 0;
-        cameraRotation = (cameraRotation + 3) % 4;
-        applyDisplaySettings();
-        persistDisplaySettings();
-      }
-    } else if (wasDown == LOW && downStable == HIGH) {
-      if (downHoldConsumed) {
-        downClickCount = 0;
-        downPendingUntilMs = 0;
-        if (fillLightActive) {
-          persistFillLightSettings();
-        }
-      }
-      downHoldSinceMs = 0;
-      downHoldConsumed = false;
-    }
-  }
-
-  if (fillLightActive && downStable == LOW && downHoldSinceMs != 0) {
-    if (!downHoldConsumed && currentTime - downHoldSinceMs >= FILL_BRIGHTNESS_HOLD_MS) {
-      downHoldConsumed = true;
-      downClickCount = 0;
-      downPendingUntilMs = 0;
-      adjustFillBrightness(FILL_BRIGHTNESS_STEP);
-      downBrightnessRepeatMs = currentTime;
-    } else if (downHoldConsumed &&
-               currentTime - downBrightnessRepeatMs >= FILL_BRIGHTNESS_REPEAT_MS) {
-      adjustFillBrightness(FILL_BRIGHTNESS_STEP);
-      downBrightnessRepeatMs = currentTime;
-    }
-  } else if (!fillLightActive && downStable == LOW && downHoldSinceMs != 0 && !downHoldConsumed &&
-             currentTime - downHoldSinceMs >= HOTSPOT_BUTTON_HOLD_MS) {
-    downHoldConsumed = true;
-    downClickCount = 0;
-    downPendingUntilMs = 0;
-    if (captivePortalActive) {
-      stopHotspot();
-    } else {
-      enableHotspotFromButton();
-    }
-    opHotspotFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
-  }
-
-  // Defer single-click actions until the button is released so a tally hotspot hold
-  // (1.5s) is not preceded by the double-click window timeout (500ms) while still held.
-  if (upClickCount == 1 && upStable == HIGH && currentTime >= upPendingUntilMs) {
-    if (fillLightActive) {
-      stepFillShortUpDown(1);
-    } else {
-      applyLocalCameraSelection(targetCameraNum - 1, "op up");
-    }
-    upClickCount = 0;
-  }
-  if (downClickCount == 1 && downStable == HIGH && currentTime >= downPendingUntilMs) {
-    if (fillLightActive) {
-      stepFillShortUpDown(-1);
-    } else {
-      applyLocalCameraSelection(targetCameraNum + 1, "op down");
-    }
-    downClickCount = 0;
-  }
-  if (setClickCount != 0 && setStable == HIGH && currentTime >= setPendingUntilMs) {
-    if (fillLightActive) {
-      if (setClickCount == 1) {
-        fillFaceMask = FILL_FACE_NEXT[constrain(fillFaceMask, 0, 3)];
-        persistFillLightSettings();
-      }
-    } else if (setClickCount == 1) {
-      hideCameraNumber = !hideCameraNumber;
-      persistDisplaySettings();
-    } else if (setClickCount == 2) {
-      screensSwapped = !screensSwapped;
-      persistDisplaySettings();
-      applyDisplaySettings();
-      opSwapFeedbackUntilMs = currentTime + OP_SWAP_FEEDBACK_MS;
-    }
-    setClickCount = 0;
-  }
-  lastUpState = readingUp;
-  lastSetState = readingSet;
-  lastDownState = readingDown;
 }
 
 void setup() {
@@ -3361,11 +2848,11 @@ void setup() {
   Serial.println();
   Serial.println("[boot] Tallighty setup start");
   initDisplay();
-  showBootSplash();
   pinMode(PIN_BUTTON_UP, INPUT_PULLUP);
   pinMode(PIN_BUTTON_SET, INPUT_PULLUP);
   pinMode(PIN_BUTTON_DOWN, INPUT_PULLUP);
   tryBootFactoryResetHold();
+  playBootChase();
   initNetworkSubsystem();
   Serial.println("[boot] setup done");
   Serial.flush();
@@ -3375,16 +2862,9 @@ void loop() {
   serviceUsbConfigExport();
   handleButtons();
   maintainCaptivePortal();
-  if (fillLightActive) {
-    applyPendingFillStaDrop();
-    if (!captivePortalActive && millis() - portalLastStartAttemptMs >= PORTAL_START_RETRY_MS) {
-      syncSoftApPolicy();
-    }
-  } else {
-    applyPendingFillExitStation();
-    applySavedNetworkConfiguration();
-    maintainNetworkConnections();
-  }
+  pollHotspotIdle();
+  applySavedNetworkConfiguration();
+  maintainNetworkConnections();
   applyFactoryReset();
   applyOtaReboot();
   clearDisplays();
