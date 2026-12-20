@@ -27,7 +27,7 @@
 // Portal rotate uses +r on camera and -r on talent so the sandwich keeps
 // one shared physical bottom (CW on the front is CCW on the back).
 // The PCB is mounted upside down. Button direction is compensated in
-// handleButtons (UP decreases the camera). The operator dot is drawn in
+// handleButtons (UP decreases the camera). The op dot is drawn in
 // the rotated GFX frame, so it stays at the operator's visual bottom-right
 // when rotation makes the number upright.
 #define MATRIX_NATIVE_ROTATION 0
@@ -64,6 +64,13 @@ bool configWebServerActive = false;
 // until the user holds SET or a new setup/fault begins.
 bool hotspotIdleSuppressed = false;
 bool apManualHold = false;
+// First-time setup (no saved Wi-Fi at boot). Its hotspot stays on until the
+// setup form has saved everything; after that the hotspot only runs when the
+// user holds SET. Faults never start it by themselves.
+bool firstSetupHotspot = false;
+bool firstSetupStopPending = false;
+unsigned long firstSetupStopAtMs = 0;
+const unsigned long FIRST_SETUP_STOP_DELAY_MS = 1500;
 unsigned long hotspotIdleSinceMs = 0;
 unsigned long portalLastStartAttemptMs = 0;
 const unsigned long PORTAL_START_RETRY_MS = 5000;
@@ -96,10 +103,10 @@ const unsigned long WIFI_CONNECT_TIMEOUT_MS = 20000;
 const unsigned long WIFI_RETRY_INTERVAL_MS = 30000;
 
 const unsigned long BUTTON_DEBOUNCE_MS = 25;
-// A tap cycles brightness. A longer press grows the hotspot ring and only
-// toggles if the hold finishes. The ring stays still during a tap.
+// A tap cycles brightness. A longer SET hold fills the status ring from the op dot
+// and toggles the hotspot only if the hold finishes. The ring stays still during a tap.
 const unsigned long SET_TAP_MAX_MS = 350;
-const unsigned long HOTSPOT_HOLD_MS = 1200;
+const unsigned long HOTSPOT_HOLD_MS = 700;
 const unsigned long HOTSPOT_REVERT_MS = 220;
 // Both buttons together. Long enough to ignore a one-frame glitch, with no
 // on-screen countdown.
@@ -111,7 +118,7 @@ int pendingCameraNum = 1;
 int crossfadeFromNum = 1;
 unsigned long crossfadeStartMs = 0;
 bool crossfadeActive = false;
-const unsigned long CROSSFADE_MS = 320;
+const unsigned long CROSSFADE_MS = 200;
 // Reference mix at the bright end of one shared ladder. Presets scale every
 // channel by the same amount, so Operator stays dimmer than Talent and the
 // number stays brighter than the face.
@@ -119,8 +126,8 @@ const int DEFAULT_CAM_TEXT = 40;
 const int DEFAULT_CAM_BG = 15;
 const int DEFAULT_TAL_TEXT = 75;
 const int DEFAULT_TAL_BG = 32;
-const uint8_t PRESET_SCALE_PCT[] = {30, 60, 100};
-const int PRESET_COUNT = 3;
+const uint8_t PRESET_SCALE_PCT[] = {20, 40, 60, 80, 100};
+const int PRESET_COUNT = 5;
 int camTextBrightnessPercent = DEFAULT_CAM_TEXT;
 int camBgBrightnessPercent = DEFAULT_CAM_BG;
 int talTextBrightnessPercent = DEFAULT_TAL_TEXT;
@@ -129,7 +136,7 @@ int committedCamTextBrightnessPercent = DEFAULT_CAM_TEXT;
 int committedCamBgBrightnessPercent = DEFAULT_CAM_BG;
 int committedTalTextBrightnessPercent = DEFAULT_TAL_TEXT;
 int committedTalBgBrightnessPercent = DEFAULT_TAL_BG;
-int brightnessPreset = 1;
+int brightnessPreset = 2;
 int cameraRotation = DEFAULT_CAMERA_ROTATION;
 bool screensSwapped = false;
 bool hideCameraNumber = false;
@@ -154,8 +161,10 @@ bool factoryResetPending = false;
 unsigned long factoryResetAtMs = 0;
 const unsigned long FACTORY_RESET_RESTART_DELAY_MS = 720;
 unsigned long factoryResetButtonHoldSinceMs = 0;
-enum HotspotGesture : uint8_t { HS_IDLE = 0, HS_HOLD = 1, HS_REVERT = 2 };
-enum StatusRingKind : uint8_t { RING_NONE = 0, RING_WIFI = 1, RING_SERVER = 2, RING_LINK = 3 };
+enum HotspotGesture : uint8_t { HS_IDLE = 0, HS_HOLD = 1, HS_REVERT = 2, HS_FULL = 3 };
+bool opDotHotspotOn = false;
+bool opDotHoldPending = false;
+enum StatusRingKind : uint8_t { RING_NONE = 0, RING_WIFI = 1, RING_SERVER = 2, RING_LINK = 3, RING_SETUP = 4 };
 struct RingPx { int8_t x; int8_t y; };
 struct Px { uint8_t r; uint8_t g; uint8_t b; };
 struct DebouncedButton {
@@ -434,6 +443,7 @@ void persistDisplaySettings() {
   preferences.putUChar("bg_pct", camBgBrightnessPercent);
   preferences.putUChar("bright_schema", 6);
   preferences.putUChar("bri_preset", brightnessPreset);
+  preferences.putUChar("bri_n", 5);
   preferences.putUChar("rotation", cameraRotation);
   preferences.putUChar("screen_swap", screensSwapped ? 1 : 0);
   preferences.putUChar("hide_cam", hideCameraNumber ? 1 : 0);
@@ -617,7 +627,7 @@ void backgroundRgb(Adafruit_NeoMatrix& matrix, bool showTally, uint8_t& red, uin
 void drawChase(Px face[8][8], const RingPx* ring, int count, uint8_t red, uint8_t green,
                uint8_t blue, uint8_t alpha, int head) {
   if (alpha == 0 || count <= 0) return;
-  const int tail = 4;
+  const int tail = 10;
   for (int i = 0; i < tail; ++i) {
     const int index = (head - i + count * 4) % count;
     uint8_t cover = static_cast<uint8_t>((tail - i) * 255 / tail);
@@ -626,38 +636,103 @@ void drawChase(Px face[8][8], const RingPx* ring, int count, uint8_t red, uint8_
   }
 }
 
-void drawHotspotRing(Px face[8][8], uint8_t coverage) {
-  if (coverage == 0) return;
+
+uint8_t statusRingFillCoverage() {
+  if (hsGesture == HS_REVERT) return hsRevertFrom;
+  return currentHotspotCoverage();
+}
+
+uint8_t statusRingFillAlpha() {
+  if (hsGesture != HS_REVERT) return 255;
+  if (hsRevertFrom == 0) return 0;
+  // Fade brightness of the filled part. Do not shrink how much of the ring is lit.
+  return static_cast<uint8_t>(static_cast<int>(currentHotspotCoverage()) * 255 / hsRevertFrom);
+}
+
+// Fill the status ring starting from the op dot, clockwise, until the ring is full.
+void drawStatusRingFill(Px face[8][8], uint8_t coverage, bool turningOn, uint8_t alpha) {
+  if (coverage == 0 || alpha == 0) return;
   int lit = (static_cast<int>(coverage) * OUTER_RING_LEN + 127) / 255;
   if (lit > OUTER_RING_LEN) lit = OUTER_RING_LEN;
-  for (int i = 0; i < lit; ++i) {
-    blendPx(face[OUTER_RING[i].y][OUTER_RING[i].x], 40, 130, 255, 255);
+  const int opDotIndex = 14;  // OUTER_RING[{7,7}], the op dot
+  const uint8_t red = turningOn ? 255 : 0;
+  const uint8_t green = turningOn ? 32 : 80;
+  const uint8_t blue = turningOn ? 32 : 255;
+  for (int i = 1; i <= lit; ++i) {
+    const int index = (opDotIndex + i) % OUTER_RING_LEN;
+    blendPx(face[OUTER_RING[index].y][OUTER_RING[index].x], red, green, blue, alpha);
   }
+}
+
+uint8_t opDotShownR = 255, opDotShownG = 255, opDotShownB = 255;
+uint8_t opDotFromR = 255, opDotFromG = 255, opDotFromB = 255;
+uint8_t opDotToR = 255, opDotToG = 255, opDotToB = 255;
+unsigned long opDotFadeMs = 0;
+bool opDotReady = false;
+
+void drawOpDot(Px face[8][8]) {
+  const bool on = captivePortalActive;
+  const uint8_t nextR = on ? 0 : 255;
+  const uint8_t nextG = on ? 80 : 255;
+  const uint8_t nextB = on ? 255 : 255;
+  const unsigned long now = millis();
+  opDotHotspotOn = on;
+  if (!opDotReady) {
+    opDotReady = true;
+    opDotShownR = opDotToR = nextR;
+    opDotShownG = opDotToG = nextG;
+    opDotShownB = opDotToB = nextB;
+    opDotFadeMs = now;
+  } else if (nextR != opDotToR || nextG != opDotToG || nextB != opDotToB) {
+    opDotFromR = opDotShownR;
+    opDotFromG = opDotShownG;
+    opDotFromB = opDotShownB;
+    opDotToR = nextR;
+    opDotToG = nextG;
+    opDotToB = nextB;
+    opDotFadeMs = now == 0 ? 1 : now;
+  }
+  const unsigned long elapsed = now - opDotFadeMs;
+  if (opDotFadeMs == 0 || elapsed >= OVERLAY_FADE_MS) {
+    opDotShownR = opDotToR;
+    opDotShownG = opDotToG;
+    opDotShownB = opDotToB;
+  } else {
+    const int span = static_cast<int>(OVERLAY_FADE_MS);
+    const int t = static_cast<int>(elapsed);
+    opDotShownR = static_cast<uint8_t>(opDotFromR + (static_cast<int>(opDotToR) - opDotFromR) * t / span);
+    opDotShownG = static_cast<uint8_t>(opDotFromG + (static_cast<int>(opDotToG) - opDotFromG) * t / span);
+    opDotShownB = static_cast<uint8_t>(opDotFromB + (static_cast<int>(opDotToB) - opDotFromB) * t / span);
+  }
+  blendPx(face[7][7], opDotShownR, opDotShownG, opDotShownB, 255);
 }
 
 uint8_t holdCoverage(unsigned long now) {
   const unsigned long elapsed = now - hsGestureStartMs;
-  if (elapsed <= SET_TAP_MAX_MS) return hsHoldTurningOn ? 0 : 255;
-  if (elapsed >= HOTSPOT_HOLD_MS) return hsHoldTurningOn ? 255 : 0;
+  if (elapsed <= SET_TAP_MAX_MS) return 0;
+  if (elapsed >= HOTSPOT_HOLD_MS) return 255;
   const unsigned long span = HOTSPOT_HOLD_MS - SET_TAP_MAX_MS;
   const unsigned long t = elapsed - SET_TAP_MAX_MS;
   const uint8_t progress = static_cast<uint8_t>(t * 255 / span);
-  return hsHoldTurningOn ? progress : static_cast<uint8_t>(255 - progress);
+  return progress;
 }
 
 uint8_t hotspotCoverageTarget(unsigned long now) {
   if (hsGesture == HS_HOLD) return holdCoverage(now);
+  if (hsGesture == HS_FULL) return 255;
   if (hsGesture == HS_REVERT) {
     const unsigned long elapsed = now - hsGestureStartMs;
     if (elapsed >= HOTSPOT_REVERT_MS) {
       hsGesture = HS_IDLE;
-      return hsRevertTo;
+      opDotHoldPending = false;
+      opDotHotspotOn = captivePortalActive;
+      return 0;
     }
     return static_cast<uint8_t>(static_cast<int>(hsRevertFrom) +
                                 (static_cast<int>(hsRevertTo) - static_cast<int>(hsRevertFrom)) *
                                     static_cast<int>(elapsed) / static_cast<int>(HOTSPOT_REVERT_MS));
   }
-  return captivePortalActive ? 255 : 0;
+  return 0;
 }
 
 uint8_t currentHotspotCoverage() {
@@ -690,14 +765,16 @@ uint8_t currentHotspotCoverage() {
 StatusRingKind statusRingKind() {
   switch (statusUi) {
     case STATUS_SETUP:
+      return RING_SETUP;
     case STATUS_WIFI_FAIL:
       return RING_WIFI;
     case STATUS_NO_SERVER:
     case STATUS_SERVER_DOWN:
       return RING_SERVER;
     case STATUS_WIFI_CONNECTING:
-    case STATUS_SOCKET_CONNECTING:
       return RING_LINK;
+    case STATUS_SOCKET_CONNECTING:
+      return RING_SERVER;
     default:
       return RING_NONE;
   }
@@ -710,7 +787,9 @@ void statusRingRgb(StatusRingKind kind, uint8_t& red, uint8_t& green, uint8_t& b
     case RING_SERVER:
       red = 255; green = 255; blue = 255; break;
     case RING_LINK:
-      red = 70; green = 150; blue = 255; break;
+      red = 255; green = 32; blue = 32; break;
+    case RING_SETUP:
+      red = 0; green = 220; blue = 40; break;
     default:
       red = green = blue = 0; break;
   }
@@ -724,6 +803,13 @@ uint8_t statusFromR = 0, statusFromG = 0, statusFromB = 0;
 uint8_t statusToR = 0, statusToG = 0, statusToB = 0;
 uint8_t statusShownR = 0, statusShownG = 0, statusShownB = 0;
 bool statusOverlayReady = false;
+// Fade progress advances by rendered-frame time, capped per frame, and starts
+// on the first frame drawn after a change, so a long blocking save cannot
+// skip the fade.
+unsigned long statusFadeProgressMs = OVERLAY_FADE_MS;
+unsigned long statusFadeLastFrameMs = 0;
+bool statusFadePending = false;
+const unsigned long OVERLAY_FADE_MAX_STEP_MS = 60;
 
 void updateStatusOverlay(unsigned long now) {
   const StatusRingKind kind = statusRingKind();
@@ -734,12 +820,16 @@ void updateStatusOverlay(unsigned long now) {
   if (kind != RING_NONE) statusRingRgb(kind, nextR, nextG, nextB);
   if (!statusOverlayReady) {
     statusOverlayReady = true;
+    statusFadeFromA = 0;
+    statusShownA = 0;
     statusFadeToA = targetA;
-    statusShownA = targetA;
     statusToR = statusShownR = nextR;
     statusToG = statusShownG = nextG;
     statusToB = statusShownB = nextB;
-    statusFadeMs = now;
+    statusFadeMs = now == 0 ? 1 : now;
+    statusFadeProgressMs = 0;
+    statusFadePending = true;
+    statusFadeLastFrameMs = now;
     return;
   }
   if (targetA != statusFadeToA || nextR != statusToR || nextG != statusToG || nextB != statusToB) {
@@ -752,9 +842,21 @@ void updateStatusOverlay(unsigned long now) {
     statusToG = nextG;
     statusToB = nextB;
     statusFadeMs = now;
+    statusFadeProgressMs = 0;
+    statusFadePending = true;
   }
-  const unsigned long elapsed = now - statusFadeMs;
-  if (statusFadeMs == 0 || elapsed >= OVERLAY_FADE_MS) {
+  if (statusFadePending) {
+    // First frame drawn after the change: show the starting colour and begin
+    // counting the fade from here.
+    statusFadePending = false;
+    statusFadeProgressMs = 0;
+  } else if (statusFadeProgressMs < OVERLAY_FADE_MS) {
+    unsigned long step = now - statusFadeLastFrameMs;
+    if (step > OVERLAY_FADE_MAX_STEP_MS) step = OVERLAY_FADE_MAX_STEP_MS;
+    statusFadeProgressMs += step;
+  }
+  statusFadeLastFrameMs = now;
+  if (statusFadeProgressMs >= OVERLAY_FADE_MS) {
     statusShownA = statusFadeToA;
     statusShownR = statusToR;
     statusShownG = statusToG;
@@ -762,7 +864,7 @@ void updateStatusOverlay(unsigned long now) {
     return;
   }
   const int span = static_cast<int>(OVERLAY_FADE_MS);
-  const int t = static_cast<int>(elapsed);
+  const int t = static_cast<int>(statusFadeProgressMs);
   statusShownA = static_cast<uint8_t>(statusFadeFromA + (static_cast<int>(statusFadeToA) - statusFadeFromA) * t / span);
   statusShownR = static_cast<uint8_t>(statusFromR + (static_cast<int>(statusToR) - statusFromR) * t / span);
   statusShownG = static_cast<uint8_t>(statusFromG + (static_cast<int>(statusToG) - statusFromG) * t / span);
@@ -782,12 +884,10 @@ uint8_t brightnessBarAlpha(unsigned long now) {
   return static_cast<uint8_t>((static_cast<uint16_t>(inAmount) * fade) / 255);
 }
 
-void drawTopBar(Px face[8][8], int row, int percent, uint8_t alpha) {
+void drawTopBar(Px face[8][8], int row, int lit, uint8_t alpha) {
   if (alpha == 0 || row < 0 || row >= 8) return;
-  int lit = (constrain(percent, 0, 100) * 8 + 50) / 100;
-  if (percent > 0 && lit < 1) lit = 1;
-  if (lit > 8) lit = 8;
-  for (int x = 0; x < lit; ++x) blendPx(face[row][x], 255, 255, 255, alpha);
+  lit = constrain(lit, 0, 8);
+  for (int x = 0; x < lit; ++x) blendPx(face[row][x], 255, 220, 0, alpha);
 }
 
 uint8_t endStopAlpha(unsigned long now) {
@@ -840,7 +940,7 @@ void renderBootFrame() {
   if (head >= OUTER_RING_LEN) head = OUTER_RING_LEN - 1;
   if (head < 0) head = 0;
   drawChase(operatorFace, OUTER_RING, OUTER_RING_LEN, 255, 255, 255, 255, head);
-  blendPx(operatorFace[7][7], 255, 255, 255, 255);
+  drawOpDot(operatorFace);
   blitFace(*matForOffset(0), operatorFace);
   blitFace(*matForOffset(8), talentFace);
 }
@@ -873,26 +973,20 @@ void renderOperatorAndTalent() {
   textRgb(*talentMatrix, textR, textG, textB);
   drawCrossfadeDigit(talentFace, textR, textG, textB);
 
-  drawHotspotRing(operatorFace, currentHotspotCoverage());
   if (statusShownA) {
-    const int head = static_cast<int>((now / 50) % INNER_RING_LEN);
-    drawChase(operatorFace, INNER_RING, INNER_RING_LEN, statusShownR, statusShownG, statusShownB,
+    const int head = static_cast<int>((now / 50) % OUTER_RING_LEN);
+    drawChase(operatorFace, OUTER_RING, OUTER_RING_LEN, statusShownR, statusShownG, statusShownB,
               statusShownA, head);
-  }
-  const uint8_t limitBlink = endStopAlpha(now);
-  if (limitBlink) {
-    for (int i = 0; i < OUTER_RING_LEN; ++i) {
-      blendPx(operatorFace[OUTER_RING[i].y][OUTER_RING[i].x], 255, 255, 255, limitBlink);
-    }
   }
   const uint8_t barAlpha = brightnessBarAlpha(now);
   if (barAlpha) {
-    drawTopBar(operatorFace, 0, scaledPercent(camBgBrightnessPercent), barAlpha);
-    drawTopBar(operatorFace, 1, scaledPercent(talBgBrightnessPercent), barAlpha);
+    // One bar. Level 1 lights 1 pixel, level 5 lights 5 pixels.
+    const int level = constrain(brightnessPreset, 0, PRESET_COUNT - 1) + 1;
+    drawTopBar(operatorFace, 0, level, barAlpha);
   }
   drawSwapOverlay(operatorFace, now);
   // Visual bottom-right after rotation. Stays on top of rings and the swap shrink.
-  blendPx(operatorFace[7][7], 255, 255, 255, 255);
+  drawOpDot(operatorFace);
   blitFace(*operatorMatrix, operatorFace);
   blitFace(*talentMatrix, talentFace);
 }
@@ -904,7 +998,7 @@ void renderSystem() {
     return;
   }
   if (!bootChaseDone) {
-    renderBootFrame();
+    clearDisplays();
     return;
   }
   renderOperatorAndTalent();
@@ -936,10 +1030,9 @@ bool softApDesired() {
   if (apManualHold) return true;
   if (hotspotIdleSuppressed) return false;
   if (statusUi == STATUS_BOOT) return false;
-  // A healthy light keeps the hotspot only while it is already up. The idle
-  // timer turns it off after five minutes with no phone connected.
-  if (statusUi == STATUS_TALLY || statusUi == STATUS_TALLY_GRACE) return captivePortalActive;
-  return true;
+  // Only first-time setup keeps the hotspot on by itself. Boot, connecting,
+  // and later faults leave it off unless the user holds SET.
+  return firstSetupHotspot;
 }
 
 void stopHotspotHardware();
@@ -1018,9 +1111,6 @@ void updateStatusUi() {
 
   if (statusUi != previous) {
     Serial.printf("[status] %s -> %s\n", statusUiName(previous), statusUiName(statusUi));
-    if (statusIsProvisioning(statusUi) && !statusIsProvisioning(previous)) {
-      setHotspotIdleSuppressed(false, "new setup or fault");
-    }
   }
 }
 
@@ -1607,12 +1697,19 @@ void initNetworkSubsystem() {
     camBgBrightnessPercent = DEFAULT_CAM_BG;
     talTextBrightnessPercent = DEFAULT_TAL_TEXT;
     talBgBrightnessPercent = DEFAULT_TAL_BG;
-    brightnessPreset = 1;
+    brightnessPreset = 2;
   } else if (!hadPreset) {
     // Older firmware stored the absolute levels. Keep that look at 100%.
-    brightnessPreset = 2;
+    brightnessPreset = 4;
   } else {
-    brightnessPreset = constrain(preferences.getUChar("bri_preset", 1), 0, PRESET_COUNT - 1);
+    brightnessPreset = preferences.getUChar("bri_preset", 1);
+    if (!preferences.isKey("bri_n")) {
+      // Previous three presets were 30%, 60%, 100%. Keep the same look.
+      if (brightnessPreset <= 0) brightnessPreset = 1;
+      else if (brightnessPreset == 1) brightnessPreset = 2;
+      else brightnessPreset = 4;
+    }
+    brightnessPreset = constrain(brightnessPreset, 0, PRESET_COUNT - 1);
   }
   preferences.putUChar("cam_txt", camTextBrightnessPercent);
   preferences.putUChar("cam_bg", camBgBrightnessPercent);
@@ -1622,6 +1719,7 @@ void initNetworkSubsystem() {
   preferences.putUChar("bg_pct", camBgBrightnessPercent);
   preferences.putUChar("bright_schema", 6);
   preferences.putUChar("bri_preset", brightnessPreset);
+  preferences.putUChar("bri_n", 5);
   preferences.putUChar("hide_cam", hideCameraNumber ? 1 : 0);
   if (preferences.isKey("bright_pct")) preferences.remove("bright_pct");
   if (preferences.isKey("brightness")) preferences.remove("brightness");
@@ -1636,6 +1734,7 @@ void initNetworkSubsystem() {
   preferences.end();
   applyDisplaySettings();
   tryImportConfigFromLittleFs();
+  firstSetupHotspot = wifi_ssid.length() == 0;
   Serial.printf("[boot] cfg ssid=%s server=%s cam=%d\n",
                 wifi_ssid.length() ? wifi_ssid.c_str() : "(none)",
                 ta_server_ip.length() ? ta_server_ip.c_str() : "(none)",
@@ -1646,6 +1745,7 @@ void initNetworkSubsystem() {
   // Bring WiFi up before WebServer / Socket.IO so FreeRTOS wifi locks exist.
   wifiLastRetryMs = millis();
   portalLastStartAttemptMs = millis() - PORTAL_START_RETRY_MS;
+  bootChaseDone = true;
   updateStatusUi();
   Serial.println("[boot] SoftAP policy");
   Serial.flush();
@@ -1749,7 +1849,23 @@ bool boundedIntegerArg(const char* name, int minimum, int maximum, int& result) 
   return result >= minimum && result <= maximum;
 }
 
+int scalePairedBrightness(int next, int oldLead, int oldPaired) {
+  if (oldLead <= 0) return constrain(oldPaired, 0, 100);
+  return constrain((oldPaired * next + oldLead / 2) / oldLead, 0, 100);
+}
+
 bool loadFaceBrightnessFromForm(int& camText, int& camBg, int& talText, int& talBg) {
+  if (server.hasArg("cam_brightness") || server.hasArg("tal_brightness")) {
+    int camFace = camTextBrightnessPercent;
+    int talFace = talTextBrightnessPercent;
+    if (server.hasArg("cam_brightness") && !boundedIntegerArg("cam_brightness", 0, 100, camFace)) return false;
+    if (server.hasArg("tal_brightness") && !boundedIntegerArg("tal_brightness", 0, 100, talFace)) return false;
+    camBg = scalePairedBrightness(camFace, camTextBrightnessPercent, camBgBrightnessPercent);
+    talBg = scalePairedBrightness(talFace, talTextBrightnessPercent, talBgBrightnessPercent);
+    camText = camFace;
+    talText = talFace;
+    return true;
+  }
   if (server.hasArg("cam_text_brightness")) {
     return boundedIntegerArg("cam_text_brightness", 0, 100, camText) &&
            boundedIntegerArg("cam_bg_brightness", 0, 100, camBg) &&
@@ -2022,6 +2138,12 @@ void saveHotspotSettings() {
     startCaptivePortal();
   }
   server.send(200, "text/plain", "Hotspot name saved.");
+  // Last step of the first-time setup form: stop the setup hotspot shortly,
+  // after this response has gone out.
+  if (firstSetupHotspot && !firstSetupStopPending && wifi_ssid.length() > 0) {
+    firstSetupStopPending = true;
+    firstSetupStopAtMs = millis() + FIRST_SETUP_STOP_DELAY_MS;
+  }
 }
 
 void saveServerSettings() {
@@ -2078,7 +2200,7 @@ void resetInMemoryAfterFactoryClear() {
   camBgBrightnessPercent = DEFAULT_CAM_BG;
   talTextBrightnessPercent = DEFAULT_TAL_TEXT;
   talBgBrightnessPercent = DEFAULT_TAL_BG;
-  brightnessPreset = 1;
+  brightnessPreset = 2;
   syncCommittedBrightness();
   cameraRotation = DEFAULT_CAMERA_ROTATION;
   screensSwapped = false;
@@ -2666,6 +2788,17 @@ void maintainCaptivePortal() {
   }
 }
 
+void pollFirstSetupHotspotStop() {
+  if (!firstSetupStopPending) return;
+  if (static_cast<long>(millis() - firstSetupStopAtMs) < 0) return;
+  firstSetupStopPending = false;
+  firstSetupHotspot = false;
+  apManualHold = false;
+  setHotspotIdleSuppressed(true, "first setup finished");
+  Serial.println("[hotspot] first setup finished, stopping");
+  stopHotspotHardware();
+}
+
 void pollHotspotIdle() {
   if (!captivePortalActive) {
     hotspotIdleSinceMs = 0;
@@ -2743,7 +2876,6 @@ void cycleBrightnessPreset() {
 void stepCamera(int delta) {
   const int next = targetCameraNum + delta;
   if (next < CAMERA_NUM_MIN || next > CAMERA_NUM_MAX) {
-    endStopUntilMs = millis() + ENDSTOP_MS;
     return;
   }
   applyLocalCameraSelection(next, delta < 0 ? "op up" : "op down");
@@ -2793,7 +2925,7 @@ void handleButtons() {
     if (setHolding && !setHoldFired) {
       hsGesture = HS_REVERT;
       hsRevertFrom = holdCoverage(now);
-      hsRevertTo = captivePortalActive ? 255 : 0;
+      hsRevertTo = 0;
       hsGestureStartMs = now;
       setHolding = false;
     }
@@ -2825,11 +2957,14 @@ void handleButtons() {
       } else {
         hsGesture = HS_REVERT;
         hsRevertFrom = holdCoverage(now);
-        hsRevertTo = captivePortalActive ? 255 : 0;
+        hsRevertTo = 0;
         hsGestureStartMs = now;
       }
     } else {
-      hsGesture = HS_IDLE;
+      hsGesture = HS_REVERT;
+      hsRevertFrom = 255;
+      hsRevertTo = 0;
+      hsGestureStartMs = now;
     }
     setHolding = false;
   }
@@ -2838,7 +2973,8 @@ void handleButtons() {
     setHoldFired = true;
     if (hsHoldTurningOn) enableHotspotFromButton();
     else stopHotspot();
-    hsGesture = HS_IDLE;
+    opDotHoldPending = true;
+    hsGesture = HS_FULL;
   }
 }
 
@@ -2852,7 +2988,8 @@ void setup() {
   pinMode(PIN_BUTTON_SET, INPUT_PULLUP);
   pinMode(PIN_BUTTON_DOWN, INPUT_PULLUP);
   tryBootFactoryResetHold();
-  playBootChase();
+  clearDisplays();
+  showDisplays();
   initNetworkSubsystem();
   Serial.println("[boot] setup done");
   Serial.flush();
@@ -2863,6 +3000,7 @@ void loop() {
   handleButtons();
   maintainCaptivePortal();
   pollHotspotIdle();
+  pollFirstSetupHotspotStop();
   applySavedNetworkConfiguration();
   maintainNetworkConnections();
   applyFactoryReset();

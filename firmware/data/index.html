@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -13,11 +13,11 @@
         <span class="mark" aria-hidden="true"><i></i><i></i></span>
         <div>
           <h1 class="word">Tallighty</h1>
-          <p class="sub" data-i="tagline">無線 Tally 燈</p>
+          <p class="sub" data-i="tagline">Wireless tally light</p>
         </div>
       </div>
       <div class="top-actions">
-        <button type="button" id="themeToggle" class="ghost" data-i="theme">外觀</button>
+        <button type="button" id="themeToggle" class="ghost" data-i="theme">Theme</button>
         <select id="language" aria-label="Language">
           <option value="zh">繁體中文</option>
           <option value="en">English</option>
@@ -26,214 +26,214 @@
     </header>
 
     <section id="loginView" class="card hidden">
-      <h2 data-i="loginTitle">輸入密碼</h2>
-      <p class="hint" data-i="loginHint">這是這盞燈自己的密碼，用來打開設定頁。</p>
+      <h2 data-i="loginTitle">Settings password</h2>
+      <p class="hint" data-i="loginHint">This password opens the settings page. It is not the Wi-Fi password. The hotspot itself has no password.</p>
       <form id="loginForm" class="grid">
-        <label class="field"><span data-i="password">密碼</span>
+        <label class="field"><span data-i="password">Settings password</span>
           <input id="loginPass" name="pass" type="password" autocomplete="current-password" required>
         </label>
-        <button class="btn primary" type="submit" data-i="enter">進入</button>
+        <button class="btn primary" type="submit" data-i="enter">Enter</button>
         <p id="loginStatus" class="status" role="status"></p>
       </form>
     </section>
 
     <section id="setupView" class="hidden">
       <section class="card" id="setupCard">
-        <h2 data-i="firstTitle">第一次設定</h2>
-        <p class="hint" data-i="firstHint">設好之後，平常拍攝不用再開這個頁面。</p>
+        <h2 data-i="firstTitle">First-time setup</h2>
+        <p class="hint" data-i="firstHint">After this, everyday shooting does not need this page.</p>
         <form id="setupForm" class="grid">
           <div class="grid two">
-            <label class="field"><span data-i="newPassword">設定密碼</span>
+            <label class="field"><span data-i="newPassword">Settings password</span><small class="hint" data-i="settingsPassHint">This password opens the settings page. It is not the Wi-Fi password. The hotspot itself has no password.</small>
               <input id="setupPass" type="password" minlength="4" maxlength="32" autocomplete="new-password" required>
             </label>
-            <label class="field"><span data-i="newPasswordAgain">再輸入一次</span>
+            <label class="field"><span data-i="newPasswordAgain">Type it again</span>
               <input id="setupPass2" type="password" minlength="4" maxlength="32" autocomplete="new-password" required>
             </label>
           </div>
           <div class="grid two">
-            <label class="field"><span data-i="wifiName">Wi-Fi 名稱</span>
+            <label class="field"><span data-i="wifiName">SSID (Wi-Fi name to join)</span><small class="hint" data-i="ssidHint">The venue Wi-Fi this light joins, not this light’s own hotspot name.</small>
               <input id="setupSsid" maxlength="32" required>
             </label>
-            <label class="field"><span data-i="wifiPassword">Wi-Fi 密碼</span>
+            <label class="field"><span data-i="wifiPassword">Wi-Fi password</span><small class="hint" data-i="wifiPassHint">Password for the SSID above. Leave blank if that network is open.</small>
               <input id="setupWifiPass" type="password" maxlength="63" autocomplete="new-password">
             </label>
           </div>
           <div class="row">
-            <select id="setupNetworks"><option value="" data-i="chooseNetwork">選擇附近的網路</option></select>
-            <button type="button" id="setupScan" class="btn" data-i="scan">掃描</button>
+            <select id="setupNetworks"><option value="" data-i="chooseNetwork">Choose a nearby network</option></select>
+            <button type="button" id="setupScan" class="btn" data-i="scan">Scan</button>
           </div>
-          <label class="field"><span data-i="serverLabel">Tally 主機位址</span>
+          <label class="field"><span data-i="serverLabel">Server (Tally Arbiter)</span><small class="hint" data-i="serverHint">IP address of the Tally Arbiter computer, for example 192.168.1.100.</small>
             <input id="setupServer" maxlength="253" required placeholder="192.168.1.100">
           </label>
-          <div class="field"><span data-i="importOptional">匯入另一盞燈的設定（選填）</span>
-            <label class="btn file-btn"><span data-i="chooseFile">選擇檔案</span>
+          <div class="field"><span data-i="importOptional">Import another light’s settings (optional)</span>
+            <label class="btn file-btn"><span data-i="chooseFile">Choose a file</span>
               <input id="setupImport" type="file" accept=".json,application/json" hidden>
             </label>
             <span id="setupImportName" class="hint"></span>
           </div>
-          <p class="hint" data-i="importNameHint">匯入不會改這盞燈的熱點名稱，避免每盞都變成同一個名字。</p>
-          <label class="field"><span data-i="hotspotName">熱點名稱</span>
+          <p class="hint" data-i="importNameHint">Import does not change this light’s hotspot name, so units do not become identical.</p>
+          <label class="field"><span data-i="hotspotName">Hotspot name</span>
             <input id="setupApName" maxlength="32" required>
           </label>
-          <button class="btn primary" type="submit" data-i="finishSetup">完成設定</button>
+          <button class="btn primary" type="submit" data-i="finishSetup">Finish setup</button>
           <p id="setupStatus" class="status" role="status"></p>
         </form>
       </section>
       <section id="setupResult" class="card result hidden">
-        <h2 data-i="resultTitle">設定好了</h2>
-        <p data-i="resultBody">這盞燈在網路上的位址</p>
+        <h2 data-i="resultTitle">Ready</h2>
+        <p data-i="resultBody">This light’s address on the network</p>
         <p><strong id="setupIp">…</strong></p>
-        <p class="hint" data-i="resultHint">熱點若五分鐘沒有人連線會自己關閉。之後按住 SET，外圈長滿就會再打開。</p>
+        <p class="hint" data-i="resultHint">The hotspot turns off after five minutes with nobody connected. Hold SET to turn it on again.</p>
       </section>
     </section>
 
     <section id="mainView" class="hidden">
-      <p class="hint" data-i="everyday">拍攝時不用開這個頁面。UP、DOWN 改機號，短按 SET 改亮度，按住 SET 開關熱點。</p>
+      <p class="hint" data-i="everyday">You do not need this page while shooting. UP and DOWN change the camera, a short SET changes brightness, holding SET toggles the hotspot.</p>
 
       <section class="card">
-        <h2 data-i="linkTitle">Wi-Fi 與 Tally 主機</h2>
+        <h2 data-i="linkTitle">Wi-Fi and server</h2>
         <form id="linkForm" class="grid">
           <div class="grid two">
-            <label class="field"><span data-i="wifiName">Wi-Fi 名稱</span>
+            <label class="field"><span data-i="wifiName">SSID (Wi-Fi name to join)</span><small class="hint" data-i="ssidHint">The venue Wi-Fi this light joins, not this light’s own hotspot name.</small>
               <input id="ssid" name="ssid" maxlength="32" required>
             </label>
-            <label class="field"><span data-i="wifiPassword">Wi-Fi 密碼</span>
+            <label class="field"><span data-i="wifiPassword">Wi-Fi password</span><small class="hint" data-i="wifiPassHint">Password for the SSID above. Leave blank if that network is open.</small>
               <input id="wifiPass" name="pass" type="password" maxlength="63" autocomplete="new-password">
             </label>
           </div>
           <div class="row">
-            <select id="networks"><option value="" data-i="chooseNetwork">選擇附近的網路</option></select>
-            <button type="button" id="scanWifi" class="btn" data-i="scan">掃描</button>
+            <select id="networks"><option value="" data-i="chooseNetwork">Choose a nearby network</option></select>
+            <button type="button" id="scanWifi" class="btn" data-i="scan">Scan</button>
           </div>
-          <label class="field"><span data-i="serverLabel">Tally 主機位址</span>
+          <label class="field"><span data-i="serverLabel">Server (Tally Arbiter)</span><small class="hint" data-i="serverHint">IP address of the Tally Arbiter computer, for example 192.168.1.100.</small>
             <input id="serverHost" name="server" maxlength="253" required>
           </label>
-          <button class="btn primary" type="submit" data-i="saveLink">儲存連線</button>
+          <button class="btn primary" type="submit" data-i="saveLink">Save connection</button>
           <p id="linkStatus" class="status" role="status"></p>
         </form>
       </section>
 
       <form id="displayForm">
         <section class="card">
-          <h2 data-i="cameraTitle">機號</h2>
+          <h2 data-i="cameraTitle">Camera</h2>
           <div class="step">
             <button type="button" id="cameraDown" class="btn" aria-label="-">−</button>
             <input id="camera" name="camera" type="number" min="1" max="9" value="1" required>
             <button type="button" id="cameraUp" class="btn" aria-label="+">+</button>
           </div>
-          <label class="field"><span data-i="knownCameras">主機上的機位</span>
-            <select id="taDevices"><option value="" data-i="notConnected">尚未連上主機</option></select>
+          <label class="field"><span data-i="knownCameras">Cameras on the host</span>
+            <select id="taDevices"><option value="" data-i="notConnected">Not connected yet</option></select>
           </label>
-          <label class="switch"><span data-i="showNumber">顯示機號</span>
+          <label class="switch"><span data-i="showNumber">Show camera number</span>
             <input id="showNumber" type="checkbox" checked>
           </label>
           <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
         </section>
 
         <section class="card">
-          <h2 data-i="brightnessTitle">亮度</h2>
-          <p class="hint" data-i="brightnessHint">三檔共用同一組比例。操作面比演出面暗，數字比底色亮。滑桿是最亮那一檔。</p>
+          <h2 data-i="brightnessTitle">Brightness</h2>
+          <p class="hint" data-i="brightnessHint">Five levels change both sides together. The operator side stays dimmer. On each side, the number and background keep their ratio and change together.</p>
           <div class="presets" id="presets"></div>
           <input id="brightnessPreset" name="brightness_preset" type="hidden" value="1">
           <div class="grid" id="sliders"></div>
         </section>
 
         <section class="card">
-          <h2 data-i="pictureTitle">畫面方向</h2>
+          <h2 data-i="pictureTitle">Picture direction</h2>
           <div class="row">
-            <button type="button" id="rotateLeft" class="btn" data-i="turnLeft">向左轉</button>
-            <button type="button" id="rotateRight" class="btn" data-i="turnRight">向右轉</button>
-            <button type="button" id="swapScreens" class="btn" data-i="swap">對調兩面</button>
-            <button type="button" id="resetRotation" class="btn" data-i="resetPicture">回復</button>
+            <button type="button" id="rotateLeft" class="btn" data-i="turnLeft">Turn left</button>
+            <button type="button" id="rotateRight" class="btn" data-i="turnRight">Turn right</button>
+            <button type="button" id="swapScreens" class="btn" data-i="swap">Swap sides</button>
+            <button type="button" id="resetRotation" class="btn" data-i="resetPicture">Reset</button>
           </div>
           <input id="rotation" name="rotation" type="hidden" value="0">
           <input id="screenSwap" name="screen_swap" type="hidden" value="0">
           <div class="row">
-            <button type="submit" class="btn primary" data-i="savePicture">儲存畫面</button>
-            <button type="button" id="exportBtn" class="btn" data-i="exportConfig">匯出設定</button>
+            <button type="submit" class="btn primary" data-i="savePicture">Save picture</button>
+            <button type="button" id="exportBtn" class="btn" data-i="exportConfig">Export settings</button>
           </div>
           <p id="displayStatus" class="status" role="status"></p>
         </section>
       </form>
 
       <details class="advanced card">
-        <summary data-i="advanced">進階</summary>
+        <summary data-i="advanced">Advanced</summary>
         <div class="grid">
-          <div class="field"><span data-i="importFile">匯入設定</span>
-            <label class="btn file-btn"><span data-i="chooseFile">選擇檔案</span>
+          <div class="field"><span data-i="importFile">Import settings</span>
+            <label class="btn file-btn"><span data-i="chooseFile">Choose a file</span>
               <input id="importFile" type="file" accept=".json,application/json" hidden>
             </label>
             <span id="importFileName" class="hint"></span>
           </div>
-          <p class="hint" data-i="importNameHint">匯入不會改這盞燈的熱點名稱。</p>
+          <p class="hint" data-i="importNameHint">Import does not change this light’s hotspot name.</p>
           <form id="hotspotForm" class="grid">
-            <label class="field"><span data-i="hotspotName">熱點名稱</span>
+            <label class="field"><span data-i="hotspotName">Hotspot name</span>
               <input id="apName" name="ap_ssid" maxlength="32" required>
             </label>
-            <button class="btn" type="submit" data-i="saveName">儲存名稱</button>
+            <button class="btn" type="submit" data-i="saveName">Save name</button>
           </form>
           <form id="passwordForm" class="grid">
-            <label class="field"><span data-i="currentPassword">目前密碼</span>
+            <label class="field"><span data-i="currentPassword">Current settings password</span>
               <input name="current" type="password" autocomplete="current-password" required>
             </label>
             <div class="grid two">
-              <label class="field"><span data-i="changePassword">新密碼</span>
+              <label class="field"><span data-i="changePassword">New settings password</span>
                 <input name="pass" type="password" minlength="4" maxlength="32" autocomplete="new-password" required>
               </label>
-              <label class="field"><span data-i="newPasswordAgain">再輸入一次</span>
+              <label class="field"><span data-i="newPasswordAgain">Type it again</span>
                 <input name="pass2" type="password" minlength="4" maxlength="32" autocomplete="new-password" required>
               </label>
             </div>
-            <button class="btn" type="submit" data-i="savePassword">變更密碼</button>
+            <button class="btn" type="submit" data-i="savePassword">Change password</button>
           </form>
           <div class="grid">
-            <div class="field"><span data-i="firmwareFile">更新程式（firmware.bin）</span>
-              <label class="btn file-btn"><span data-i="chooseFile">選擇檔案</span>
+            <div class="field"><span data-i="firmwareFile">Update program (firmware.bin)</span>
+              <label class="btn file-btn"><span data-i="chooseFile">Choose a file</span>
                 <input id="fwFile" type="file" accept=".bin,application/octet-stream" hidden>
               </label>
               <span id="fwFileName" class="hint"></span>
             </div>
-            <button type="button" id="fwBtn" class="btn" data-i="updateFirmware">更新程式</button>
-            <div class="field"><span data-i="uiFile">更新這個頁面（littlefs.bin）</span>
-              <label class="btn file-btn"><span data-i="chooseFile">選擇檔案</span>
+            <button type="button" id="fwBtn" class="btn" data-i="updateFirmware">Update program</button>
+            <div class="field"><span data-i="uiFile">Update this page (littlefs.bin)</span>
+              <label class="btn file-btn"><span data-i="chooseFile">Choose a file</span>
                 <input id="fsFile" type="file" accept=".bin,application/octet-stream" hidden>
               </label>
               <span id="fsFileName" class="hint"></span>
             </div>
-            <button type="button" id="fsBtn" class="btn" data-i="updateUi">更新頁面</button>
+            <button type="button" id="fsBtn" class="btn" data-i="updateUi">Update page</button>
             <p id="otaStatus" class="status" role="status"></p>
           </div>
-          <button type="button" id="factoryBtn" class="btn bad" data-i="factory">恢復原廠</button>
+          <button type="button" id="factoryBtn" class="btn bad" data-i="factory">Factory reset</button>
           <p id="advancedStatus" class="status" role="status"></p>
         </div>
       </details>
     </section>
 
     <footer class="footer">
-      <p><a href="https://link.rioli.app/tallighty" target="_blank" rel="noopener" data-i="footer">由 Rio 設計製作</a></p>
+      <p><a href="https://link.rioli.app/tallighty" target="_blank" rel="noopener" data-i="footer">Designed and built by Rio</a></p>
     </footer>
   </div>
   <script>
     const $ = id => document.getElementById(id);
     const T = {
       zh: {
-        tagline: '無線 Tally 燈', theme: '外觀', loginTitle: '輸入密碼',
-        loginHint: '這是這盞燈自己的密碼，用來打開設定頁。', password: '密碼', enter: '進入',
+        tagline: '無線 Tally 燈', theme: '外觀', loginTitle: '設定頁密碼',
+        loginHint: '這個密碼用來打開設定頁，不是 Wi-Fi 密碼。熱點本身沒有密碼。', password: '設定頁密碼', enter: '進入',
         firstTitle: '第一次設定', firstHint: '設好之後，平常拍攝不用再開這個頁面。',
-        newPassword: '設定密碼', changePassword: '新密碼', newPasswordAgain: '再輸入一次', wifiName: 'Wi-Fi 名稱',
+        newPassword: '設定密碼', changePassword: '新密碼', newPasswordAgain: '再輸入一次', wifiName: 'SSID（要連接的 Wi-Fi 名稱）',
         wifiPassword: 'Wi-Fi 密碼', chooseNetwork: '選擇附近的網路', scan: '掃描',
-        serverLabel: 'Tally 主機位址', importOptional: '匯入另一盞燈的設定（選填）',
+        serverLabel: 'Server（Tally Arbiter）', importOptional: '匯入另一盞燈的設定（選填）',
         importNameHint: '匯入不會改這盞燈的熱點名稱，避免每盞都變成同一個名字。',
-        hotspotName: '熱點名稱', finishSetup: '完成設定', resultTitle: '設定好了',
+        settingsPassHint: '這個密碼用來打開設定頁，不是 Wi-Fi 密碼。熱點本身沒有密碼。', ssidHint: '這是這盞燈要連接的場地 Wi-Fi，不是這盞燈自己的熱點名稱。', wifiPassHint: '上面那個 SSID 的密碼。如果那個網絡是開放的，可以留空。', serverHint: 'Tally Arbiter 電腦的 IP，例如 192.168.1.100。', hotspotName: '熱點名稱', finishSetup: '完成設定', resultTitle: '設定好了',
         resultBody: '這盞燈在網路上的位址',
-        resultHint: '熱點若五分鐘沒有人連線會自己關閉。之後按住 SET，外圈長滿就會再打開。',
+        resultHint: 'The hotspot turns off after five minutes with nobody connected. Hold SET to turn it on again.',
         everyday: '拍攝時不用開這個頁面。UP、DOWN 改機號，短按 SET 改亮度，按住 SET 開關熱點。',
         linkTitle: 'Wi-Fi 與 Tally 主機', saveLink: '儲存連線', cameraTitle: '機號',
         knownCameras: '主機上的機位', notConnected: '尚未連上主機', showNumber: '顯示機號',
         brightnessTitle: '亮度',
-        brightnessHint: '三檔共用同一組比例。操作面比演出面暗，數字比底色亮。滑桿是最亮那一檔。',
-        presetLow: '暗', presetMid: '中', presetHigh: '亮',
-        opText: '操作面數字', opBg: '操作面底色', talentText: '演出面數字', talentBg: '演出面底色',
+        brightnessHint: '五檔一齊調兩面。操作面比演出面暗。每面的數字和底色保持原本比例，一齊調。',
+        presetLowest: '最暗', presetLow: '暗', presetMid: '中', presetHigh: '亮', presetHighest: '最亮',
+        opFace: '操作面', talFace: '演出面',
         pictureTitle: '畫面方向', turnLeft: '向左轉', turnRight: '向右轉', swap: '對調兩面',
         resetPicture: '回復', savePicture: '儲存畫面', exportConfig: '匯出設定',
         advanced: '進階', importFile: '匯入設定', saveName: '儲存名稱',
@@ -247,27 +247,27 @@
         mismatch: '兩次密碼不一樣', uploaded: '完成，正在重啟…'
       },
       en: {
-        tagline: 'Wireless tally light', theme: 'Theme', loginTitle: 'Password',
-        loginHint: 'This light has its own password for the settings page.', password: 'Password', enter: 'Enter',
+        tagline: 'Wireless tally light', theme: 'Theme', loginTitle: 'Settings password',
+        loginHint: 'This password opens the settings page. It is not the Wi-Fi password. The hotspot itself has no password.', password: 'Settings password', enter: 'Enter',
         firstTitle: 'First-time setup', firstHint: 'After this, everyday shooting does not need this page.',
-        newPassword: 'Choose a password', changePassword: 'New password', newPasswordAgain: 'Type it again', wifiName: 'Wi-Fi name',
+        newPassword: 'Settings password', changePassword: 'New settings password', newPasswordAgain: 'Type it again', wifiName: 'SSID (Wi-Fi name to join)',
         wifiPassword: 'Wi-Fi password', chooseNetwork: 'Choose a nearby network', scan: 'Scan',
-        serverLabel: 'Tally host address', importOptional: 'Import another light’s settings (optional)',
+        serverLabel: 'Server (Tally Arbiter)', importOptional: 'Import another light’s settings (optional)',
         importNameHint: 'Import does not change this light’s hotspot name, so units do not become identical.',
-        hotspotName: 'Hotspot name', finishSetup: 'Finish setup', resultTitle: 'Ready',
+        settingsPassHint: 'This password opens the settings page. It is not the Wi-Fi password. The hotspot itself has no password.', ssidHint: 'The venue Wi-Fi this light joins, not this light’s own hotspot name.', wifiPassHint: 'Password for the SSID above. Leave blank if that network is open.', serverHint: 'IP address of the Tally Arbiter computer, for example 192.168.1.100.', hotspotName: 'Hotspot name', finishSetup: 'Finish setup', resultTitle: 'Ready',
         resultBody: 'This light’s address on the network',
-        resultHint: 'The hotspot turns off after five minutes with nobody connected. Hold SET until the ring completes to turn it on again.',
+        resultHint: 'The hotspot turns off after five minutes with nobody connected. Hold SET to turn it on again.',
         everyday: 'You do not need this page while shooting. UP and DOWN change the camera, a short SET changes brightness, holding SET toggles the hotspot.',
-        linkTitle: 'Wi-Fi and Tally host', saveLink: 'Save connection', cameraTitle: 'Camera',
+        linkTitle: 'Wi-Fi and server', saveLink: 'Save connection', cameraTitle: 'Camera',
         knownCameras: 'Cameras on the host', notConnected: 'Not connected yet', showNumber: 'Show camera number',
         brightnessTitle: 'Brightness',
-        brightnessHint: 'Three levels share one mix. The operator side stays dimmer than the talent side, and the number stays brighter than the background. Sliders set the brightest level.',
-        presetLow: 'Low', presetMid: 'Mid', presetHigh: 'High',
-        opText: 'Operator number', opBg: 'Operator background', talentText: 'Talent number', talentBg: 'Talent background',
+        brightnessHint: 'Five levels change both sides together. The operator side stays dimmer. On each side, the number and background keep their ratio and change together.',
+        presetLowest: 'Lowest', presetLow: 'Low', presetMid: 'Mid', presetHigh: 'High', presetHighest: 'Highest',
+        opFace: 'Operator side', talFace: 'Talent side',
         pictureTitle: 'Picture direction', turnLeft: 'Turn left', turnRight: 'Turn right', swap: 'Swap sides',
         resetPicture: 'Reset', savePicture: 'Save picture', exportConfig: 'Export settings',
         advanced: 'Advanced', importFile: 'Import settings', saveName: 'Save name',
-        currentPassword: 'Current password', savePassword: 'Change password',
+        currentPassword: 'Current settings password', savePassword: 'Change password',
         firmwareFile: 'Update program (firmware.bin)', updateFirmware: 'Update program',
         uiFile: 'Update this page (littlefs.bin)', updateUi: 'Update page',
         factory: 'Factory reset', factoryConfirm: 'This clears the password, Wi-Fi, and every setting. The lights flash white and the unit restarts. Continue?',
@@ -277,15 +277,13 @@
         mismatch: 'The two passwords do not match', uploaded: 'Done. Restarting…'
       }
     };
-    let lang = 'zh';
-    try { const saved = localStorage.getItem('tl-lang'); if (saved === 'en' || saved === 'zh') lang = saved; } catch (e) {}
+    let lang = 'en';
+    try { localStorage.removeItem('tl-lang'); } catch (e) {}
     const tr = k => (T[lang] && T[lang][k]) || T.en[k] || k;
-    const scales = [30, 60, 100];
+    const scales = [20, 40, 60, 80, 100];
     const sliderSpec = [
-      ['camText', 'cam_text_brightness', 'opText'],
-      ['camBg', 'cam_bg_brightness', 'opBg'],
-      ['talText', 'tal_text_brightness', 'talentText'],
-      ['talBg', 'tal_bg_brightness', 'talentBg']
+      ['camFace', 'cam_brightness', 'opFace'],
+      ['talFace', 'tal_brightness', 'talFace']
     ];
 
     function applyLang() {
@@ -342,7 +340,7 @@
       });
       const presets = $('presets');
       presets.innerHTML = '';
-      [tr('presetLow'), tr('presetMid'), tr('presetHigh')].forEach((label, index) => {
+      [tr('presetLowest'), tr('presetLow'), tr('presetMid'), tr('presetHigh'), tr('presetHighest')].forEach((label, index) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'choice';
@@ -373,10 +371,8 @@
       $('screenSwap').value = state.screenSwap ? '1' : '0';
       $('brightnessPreset').value = String(state.brightnessPreset ?? 1);
       const values = {
-        camText: state.camTextBrightness,
-        camBg: state.camBgBrightness,
-        talText: state.talTextBrightness,
-        talBg: state.talBgBrightness
+        camFace: state.camTextBrightness,
+        talFace: state.talTextBrightness
       };
       Object.entries(values).forEach(([id, value]) => {
         if ($(id)) {
