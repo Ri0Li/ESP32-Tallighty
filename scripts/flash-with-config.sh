@@ -76,7 +76,7 @@ fi
 
 case "$ENV" in
   c3-mini)
-    PIO=(pio run -c platformio.c3-mini.ini -e c3-mini)
+    PIO=(pio run -e c3-mini)
     ;;
   xiao)
     PIO=(pio run -e esp32-c3-devkitm-1)

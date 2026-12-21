@@ -248,7 +248,7 @@ void serveLittleFsFile(const char* littleFsPath, const char* contentType) {
     server.send(503, "text/html; charset=utf-8",
       F("<!doctype html><html><body><h1>Setup page unavailable</h1>"
         "<p>LittleFS mount failed. Flash the filesystem image "
-        "(pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs).</p>"
+        "(pio run -e c3-mini -t uploadfs).</p>"
         "</body></html>"));
     return;
   }
@@ -1534,7 +1534,7 @@ bool mountLittleFs() {
       if (file) file.close();
       Serial.printf("[boot] %s present size=%u\n", path, static_cast<unsigned>(size));
     } else {
-      Serial.printf("[boot] %s MISSING — run: pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs\n",
+      Serial.printf("[boot] %s MISSING — run: pio run -e c3-mini -t uploadfs\n",
                     path);
     }
   }

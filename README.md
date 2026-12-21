@@ -34,21 +34,21 @@ ESP32-C3 SuperMini (through-hole module). The firmware also targets the Seeed XI
 
 ## Build and flash
 
-Install [PlatformIO](https://platformio.org/) and work from [`firmware`](firmware). SuperMini below. XIAO: `-e esp32-c3-devkitm-1`, no `-c`. Bins: `.pio/build/c3-mini/` (XIAO: `.pio/build/esp32-c3-devkitm-1/`). [`partitions_ota.csv`](firmware/partitions_ota.csv): two 1.5 MB app slots, ~896 KB LittleFS.
+Install [PlatformIO](https://platformio.org/) and work from [`firmware`](firmware). SuperMini is the default env. XIAO: `-e esp32-c3-devkitm-1`. Bins: `.pio/build/c3-mini/` (XIAO: `.pio/build/esp32-c3-devkitm-1/`). [`partitions_ota.csv`](firmware/partitions_ota.csv): two 1.5 MB app slots, ~896 KB LittleFS.
 
 ```bash
 cd firmware
-pio run -c platformio.c3-mini.ini -e c3-mini            # firmware.bin
-pio run -c platformio.c3-mini.ini -e c3-mini -t buildfs # littlefs.bin
-pio run -c platformio.c3-mini.ini -e c3-mini -t upload
-pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
+pio run -e c3-mini            # firmware.bin
+pio run -e c3-mini -t buildfs # littlefs.bin
+pio run -e c3-mini -t upload
+pio run -e c3-mini -t uploadfs
 ```
 
 `uploadfs` once, and after [`firmware/data`](firmware/data) changes (`index.html`, `portal-theme.css`, `portal.js`). `upload` leaves NVS. Local portal preview: `python3 scripts/portal-dev.py` then `http://127.0.0.1:8765/`.
 
 Erase NVS only (PlatformIO's Python, not `pio pkg exec esptool.py`): `~/.platformio/penv/bin/python -m esptool --chip esp32c3 erase-region 0x9000 0x5000`
 
-Whole flash, then `upload` and `uploadfs`: `cd firmware && pio run -c platformio.c3-mini.ini -e c3-mini -t erase`. XIAO: `cd firmware && pio run -e esp32-c3-devkitm-1 -t erase`. A wipe clears the portal password. The hotspot name returns to `Tally-` plus the last 3 digits of the MAC. **UP** + **DOWN** together does the same without USB: the faces flash white, then the unit restarts. There is no countdown.
+Whole flash, then `upload` and `uploadfs`: `cd firmware && pio run -e c3-mini -t erase`. XIAO: `cd firmware && pio run -e esp32-c3-devkitm-1 -t erase`. A wipe clears the portal password. The hotspot name returns to `Tally-` plus the last 3 digits of the MAC. **UP** + **DOWN** together does the same without USB: the faces flash white, then the unit restarts. There is no countdown.
 
 ## Setup
 
