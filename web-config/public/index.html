@@ -1,96 +1,360 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="description" content="Edit a Tallighty settings file in the browser. This does not flash a light.">
-  <title>Tallighty</title>
+  <meta name="description" content="Practice Tallighty first setup in the browser. This does not flash a light.">
+  <title>Tallighty Setup</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <div class="shell">
+    <h1 class="app-title" data-i="title">ESP32 Tallighty</h1>
     <header class="topbar">
-      <div class="brand">
-        <span class="mark" aria-hidden="true"><i></i><i></i></span>
-        <div>
-          <h1 class="word">Tallighty</h1>
-          <p class="sub" data-i="tagline">設定檔</p>
-        </div>
-      </div>
+      <div class="brand"><img class="brand-logo" src="data:image/png;base64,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" width="184" height="48" alt="Tally Arbiter"></div>
       <div class="top-actions">
-        <button type="button" id="themeToggle" class="ghost" data-i="theme">外觀</button>
-        <select id="language" aria-label="Language">
-          <option value="zh">繁體中文</option>
-          <option value="en">English</option>
-        </select>
+        <button type="button" id="themeToggle" class="theme-btn" data-aria="themeToggle" aria-label="Theme">
+          <svg class="icon theme-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg>
+          <svg class="icon theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z"/></svg>
+        </button>
+        <label class="lang glass">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.9,17.39C17.64,16.59 16.89,16 16,16H15V13A1,1 0 0,0 14,12H8V10H10A1,1 0 0,0 11,9V7H13A2,2 0 0,0 15,5V4.59C17.93,5.77 20,8.64 20,12C20,14.08 19.2,15.97 17.9,17.39M11,19.93C7.05,19.44 4,16.08 4,12C4,11.38 4.08,10.78 4.21,10.21L9,15V16A2,2 0 0,0 11,18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z"/></svg>
+          <span data-i="language">Language</span>
+          <select id="language">
+            <option value="en">English</option>
+            <option value="zh">繁體中文</option>
+          </select>
+        </label>
       </div>
     </header>
 
-    <section class="card">
-      <h2 data-i="fileTitle">設定檔</h2>
-      <p class="hint" data-i="fileHint">在瀏覽器裡編輯從燈匯出的設定。這裡不會燒錄，也不會連上燈。</p>
-      <div class="row">
-        <label class="btn file-btn"><span data-i="chooseFile">選擇檔案</span>
-          <input id="configFile" type="file" accept=".json,application/json" hidden>
-        </label>
-        <span id="configFileName" class="hint"></span>
-        <button type="button" id="loadFileBtn" class="btn" data-i="importFile">匯入</button>
-        <button type="button" id="newConfigBtn" class="btn" data-i="newConfig">新設定</button>
-        <button type="button" id="exportBtn" class="btn primary" data-i="exportJson">匯出</button>
-      </div>
-      <p id="statusLine" class="status" role="status"></p>
-      <label class="switch"><span data-i="showSecrets">顯示 Wi-Fi 密碼</span>
-        <input id="showSecrets" type="checkbox">
-      </label>
-    </section>
+    <div class="portal">
+      <section id="loginView" class="block glass hidden">
+        <h2 data-i="loginTitle">Login password</h2>
+        <p class="hint" data-i="loginHint">This login password opens the settings page. It is not the Wi-Fi password. The hotspot itself has no password.</p>
+        <form id="loginForm">
+          <div class="field">
+            <label data-i="password">Login password</label>
+            <input id="loginPass" name="pass" type="password" autocomplete="current-password" required>
+          </div>
+          <button class="btn ok" type="submit" data-aria="enter" aria-label="Enter">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>
+            <span class="btn-label" data-i="enter">Enter</span>
+          </button>
+          <p id="loginStatus" class="status" role="status"></p>
+        </form>
+      </section>
 
-    <div id="settingsPanel" class="hidden">
-      <section class="card">
-        <h2 data-i="linkTitle">Wi-Fi 與 Tally 主機</h2>
-        <div class="grid two">
-          <label class="field"><span data-i="wifiName">Wi-Fi 名稱</span><input id="ssid" maxlength="32"></label>
-          <label class="field"><span data-i="wifiPassword">Wi-Fi 密碼</span><input id="wifiPass" type="password" maxlength="63"></label>
-        </div>
-        <label class="field"><span data-i="serverLabel">Tally 主機位址</span><input id="serverHost" maxlength="253"></label>
+      <section id="setupView" class="hidden">
+        <section class="block glass" id="setupCard">
+          <h2 id="setupHeading" data-i="setupTitle">Setup</h2>
+
+          <div id="setupStepChoice" class="setup-step">
+            <div class="choice-stack">
+              <button type="button" id="setupNewBtn" class="btn go" data-aria="newSetup" aria-label="New setup">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/></svg>
+                <span class="btn-label" data-i="newSetup">New setup</span>
+              </button>
+              <button type="button" id="setupBackupBtn" class="btn" data-aria="restoreBackup" aria-label="Restore backup">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
+                <span class="btn-label" data-i="restoreBackup">Restore backup</span>
+              </button>
+              <button type="button" id="setupChoiceBack" class="btn hidden" data-aria="back" aria-label="Back">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
+                <span class="btn-label" data-i="back">Back</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="setupStepImport" class="setup-step hidden">
+            <div class="field">
+              <label data-i="backupFile">Backup (.json)</label>
+              <div class="file-pick">
+                <input id="setupImport" type="file" accept=".json,application/json">
+                <button type="button" id="setupImportPick" class="btn" data-aria="backupPickFile" aria-label="Choose a .json backup">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/></svg>
+                  <span class="btn-label" data-i="backupPickFile">Choose a .json backup</span>
+                </button>
+              </div>
+              <span id="setupImportName" class="hint"></span>
+            </div>
+            <div class="wizard-nav">
+              <button type="button" id="setupImportBack" class="btn" data-aria="back" aria-label="Back">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
+                <span class="btn-label" data-i="back">Back</span>
+              </button>
+              <button type="button" id="setupImportNext" class="btn ok" data-aria="next" aria-label="Next">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
+                <span class="btn-label" data-i="next">Next</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="setupStepWifi" class="setup-step hidden">
+            <div class="field">
+              <label data-i="nearby">Nearby</label>
+              <select id="setupNetworks" data-aria="nearby" aria-label="Nearby">
+                <option value="" data-i="chooseNetwork">Select…</option>
+              </select>
+              <p id="setupWifiHint" class="hint" data-i="wifiLooking">Looking for networks…</p>
+              <button type="button" id="setupWifiReload" class="btn" data-aria="reloadWifi" aria-label="Reload">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
+                <span class="btn-label" data-i="reloadWifi">Reload</span>
+              </button>
+            </div>
+            <div class="field">
+              <label data-i="wifiName">Wi-Fi name</label>
+              <input id="setupSsid" maxlength="32">
+            </div>
+            <div class="field">
+              <label data-i="wifiPassword">Wi-Fi password</label>
+              <input id="setupWifiPass" type="password" maxlength="63" autocomplete="new-password">
+            </div>
+            <div class="wizard-nav">
+              <button type="button" id="setupWifiBack" class="btn" data-aria="back" aria-label="Back">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
+                <span class="btn-label" data-i="back">Back</span>
+              </button>
+              <button type="button" id="setupWifiNext" class="btn ok" data-aria="next" aria-label="Next">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
+                <span class="btn-label" data-i="next">Next</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="setupStepServer" class="setup-step hidden">
+            <div class="field">
+              <label data-i="serverLabel">Tally Arbiter computer address</label>
+              <input id="setupServer" maxlength="253" placeholder="192.168.1.100">
+            </div>
+            <div class="wizard-nav">
+              <button type="button" id="setupServerBack" class="btn" data-aria="back" aria-label="Back">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
+                <span class="btn-label" data-i="back">Back</span>
+              </button>
+              <button type="button" id="setupServerNext" class="btn ok" data-aria="next" aria-label="Next">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
+                <span class="btn-label" data-i="next">Next</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="setupStepHotspot" class="setup-step hidden">
+            <div class="field">
+              <label data-i="hotspotName">Hotspot name</label>
+              <input id="setupApName" maxlength="32">
+            </div>
+            <div class="wizard-nav">
+              <button type="button" id="setupHotspotBack" class="btn" data-aria="back" aria-label="Back">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
+                <span class="btn-label" data-i="back">Back</span>
+              </button>
+              <button type="button" id="setupHotspotNext" class="btn ok" data-aria="next" aria-label="Next">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
+                <span class="btn-label" data-i="next">Next</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="setupStepPass" class="setup-step hidden">
+            <div class="field">
+              <label data-i="newPassword">Settings password</label>
+              <input id="setupPass" type="password" minlength="4" maxlength="32" autocomplete="new-password">
+            </div>
+            <div class="field">
+              <label data-i="newPasswordAgain">Type it again</label>
+              <input id="setupPass2" type="password" minlength="4" maxlength="32" autocomplete="new-password">
+            </div>
+            <div class="wizard-nav">
+              <button type="button" id="setupPassBack" class="btn" data-aria="back" aria-label="Back">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
+                <span class="btn-label" data-i="back">Back</span>
+              </button>
+              <button type="button" id="setupPassNext" class="btn ok" data-aria="next" aria-label="Next">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
+                <span class="btn-label" data-i="next">Next</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="setupStepConfirm" class="setup-step hidden">
+            <div class="confirm-list">
+              <div class="confirm-row"><span data-i="wifiName">Wi-Fi name</span><strong id="confirmSsid">—</strong></div>
+              <div class="confirm-row"><span data-i="wifiPassword">Wi-Fi password</span><strong id="confirmWifiPass">—</strong></div>
+              <div class="confirm-row"><span data-i="serverLabel">Tally Arbiter computer address</span><strong id="confirmServer">—</strong></div>
+              <div class="confirm-row"><span data-i="hotspotName">Hotspot name</span><strong id="confirmHotspot">—</strong></div>
+              <div class="confirm-row"><span data-i="passwordTitle">Settings password</span><strong id="confirmPortalPass">—</strong></div>
+            </div>
+            <div class="wizard-nav">
+              <button type="button" id="setupConfirmBack" class="btn" data-aria="back" aria-label="Back">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
+                <span class="btn-label" data-i="back">Back</span>
+              </button>
+              <button type="button" id="setupConfirmBtn" class="btn go" data-aria="confirm" aria-label="Confirm">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>
+                <span class="btn-label" data-i="confirm">Confirm</span>
+              </button>
+            </div>
+          </div>
+
+          <p id="setupStatus" class="status" role="status"></p>
+        </section>
       </section>
-      <section class="card">
-        <h2 data-i="cameraTitle">機號</h2>
-        <div class="step">
-          <button type="button" id="cameraDown" class="btn">−</button>
-          <input id="camera" type="number" min="1" max="9" value="1">
-          <button type="button" id="cameraUp" class="btn">+</button>
-        </div>
-        <label class="switch"><span data-i="showNumber">顯示機號</span><input id="showNumber" type="checkbox" checked></label>
+
+      <section id="mainView" class="hidden">
+        <section class="status-bar glass" id="linkStatus" aria-live="polite">
+          <div class="status-item">
+            <span data-i="wifi">Wi-Fi</span>
+            <strong id="linkWifi">Not connected</strong>
+          </div>
+          <div class="status-item">
+            <span data-i="ipLabel">IP</span>
+            <strong id="linkIp">Not connected</strong>
+          </div>
+        </section>
+        <form id="displayForm">
+          <section class="block glass">
+            <h2 data-i="cameraNumber">Camera</h2>
+            <div class="step">
+              <button type="button" id="cameraDown" class="btn icon-only" data-aria="cameraDown" aria-label="Decrease camera number"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,13H5V11H19V13Z"/></svg></button>
+              <input id="camera" name="camera" type="number" min="1" max="9" required value="1">
+              <button type="button" id="cameraUp" class="btn icon-only" data-aria="cameraUp" aria-label="Increase camera number"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/></svg></button>
+            </div>
+            <div class="field">
+              <label data-i="taDevices">Devices</label>
+              <select id="taDevices"><option value="" data-i="taDevicesEmpty">Not connected</option></select>
+            </div>
+            <div class="switches">
+              <label>
+                <span data-i="hideCameraNumber">Hide number</span>
+                <input type="checkbox" id="hideCameraNumberCheck">
+              </label>
+            </div>
+          </section>
+
+          <section class="cc glass" aria-label="Display">
+            <button type="button" class="tile" id="rotateLeft" data-aria="rotateLeft" aria-label="Rotate left">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13,4.07V1L8.45,5.55L13,10V6.09C15.84,6.57 18,9.03 18,12C18,14.97 15.84,17.43 13,17.91V19.93C16.95,19.44 20,16.08 20,12C20,7.92 16.95,4.56 13,4.07M7.1,18.32C8.26,19.22 9.61,19.76 11,19.93V17.9C10.13,17.75 9.29,17.41 8.54,16.87L7.1,18.32M6.09,13H4.07C4.24,14.39 4.79,15.73 5.69,16.89L7.1,15.47C6.58,14.72 6.23,13.88 6.09,13M7.11,8.53L5.7,7.11C4.8,8.27 4.24,9.61 4.07,11H6.09C6.23,10.13 6.58,9.28 7.11,8.53Z"/></svg>
+              <span class="lbl" data-i="rotateLeft">Left</span>
+            </button>
+            <button type="button" class="tile" id="rotateRight" data-aria="rotateRight" aria-label="Rotate right">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.89,15.5L18.31,16.89C19.21,15.73 19.76,14.39 19.93,13H17.91C17.77,13.87 17.43,14.72 16.89,15.5M13,17.9V19.92C14.39,19.75 15.74,19.21 16.9,18.31L15.46,16.87C14.71,17.41 13.87,17.76 13,17.9M19.93,11C19.76,9.61 19.21,8.27 18.31,7.11L16.89,8.53C17.43,9.28 17.77,10.13 17.91,11M15.55,5.55L11,1V4.07C7.06,4.56 4,7.92 4,12C4,16.08 7.05,19.44 11,19.93V17.91C8.16,17.43 6,14.97 6,12C6,9.03 8.16,6.57 11,6.09V10L15.55,5.55Z"/></svg>
+              <span class="lbl" data-i="rotateRight">Right</span>
+            </button>
+            <button type="button" class="tile" id="toggleScreenSwap" data-aria="swapScreens" aria-label="Flip">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z"/></svg>
+              <span class="lbl btn-label" data-i="swapScreens">Flip</span>
+            </button>
+            <button type="button" class="tile" id="resetRotation" data-aria="resetRotation" aria-label="Reset">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg>
+              <span class="lbl btn-label" data-i="resetRotation">Reset</span>
+            </button>
+          </section>
+
+          <section class="bright glass" aria-label="Brightness">
+            <div class="bright-head">
+              <span data-i="brightnessTitle">Brightness</span>
+            </div>
+            <div class="bright-presets" id="brightnessPresets" role="group" aria-label="Brightness presets">
+              <button type="button" class="tile" data-preset="0" data-aria="preset1" aria-label="20%">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6A6,6 0 0,1 18,12A6,6 0 0,1 12,18M20,12.5H23V11.5H20V12.5M1,12.5H4V11.5H1V12.5M11,1V4H13V1H11M11,20V23H13V20H11"/></svg>
+                <span class="lbl">20%</span>
+              </button>
+              <button type="button" class="tile" data-preset="1" data-aria="preset2" aria-label="40%">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg>
+                <span class="lbl">40%</span>
+              </button>
+              <button type="button" class="tile" data-preset="2" data-aria="preset3" aria-label="60%">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z"/></svg>
+                <span class="lbl">60%</span>
+              </button>
+              <button type="button" class="tile" data-preset="3" data-aria="preset4" aria-label="80%">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.55,18.54L4.96,19.95L6.76,18.16L5.34,16.74L3.55,18.54M11,22.45C11.32,22.45 13,22.45 13,22.45V19.5H11V22.45M12,5.5A6,6 0 0,0 6,11.5A6,6 0 0,0 12,17.5A6,6 0 0,0 18,11.5C18,8.18 15.31,5.5 12,5.5M20,12.5H23V10.5H20V12.5M17.24,18.16L19.04,19.95L20.45,18.54L18.66,16.74L17.24,18.16M20.45,4.46L19.04,3.05L17.24,4.84L18.66,6.26L20.45,4.46M13,0.55H11V3.5H13V0.55M4,10.5H1V12.5H4V10.5M6.76,4.84L4.96,3.05L3.55,4.46L5.34,6.26L6.76,4.84Z"/></svg>
+                <span class="lbl">80%</span>
+              </button>
+            </div>
+            <div class="bright-faces">
+              <p class="face-title" data-i="cameraFace">Operator</p>
+              <p class="face-title" data-i="talentFace">Talent</p>
+              <div class="face-pills">
+                <div class="pill" id="camTextBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="camTextBrightLabel" data-i="textBrightness">Aa</span>
+                  <output id="camTextBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
+                  <input id="camTextBrightness" name="cam_text_brightness" type="range" min="0" max="100" value="5" aria-labelledby="camTextBrightLabel">
+                </div>
+                <div class="pill" id="camBgBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="camBgBrightLabel" data-i="backgroundBrightness">Bg</span>
+                  <output id="camBgBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10H15V22H3V10M7 6H19V18H17V8H7V6Z"/></svg></span>
+                  <input id="camBgBrightness" name="cam_bg_brightness" type="range" min="0" max="100" value="5" aria-labelledby="camBgBrightLabel">
+                </div>
+              </div>
+              <div class="face-pills">
+                <div class="pill" id="talTextBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="talTextBrightLabel" data-i="textBrightness">Aa</span>
+                  <output id="talTextBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4V7H7V19H10V7H15V4H2M21 9H12V12H15V19H18V12H21V9Z"/></svg></span>
+                  <input id="talTextBrightness" name="tal_text_brightness" type="range" min="0" max="100" value="5" aria-labelledby="talTextBrightLabel">
+                </div>
+                <div class="pill" id="talBgBrightPill" style="--v:5">
+                  <div class="fill"></div>
+                  <span class="cap" id="talBgBrightLabel" data-i="backgroundBrightness">Bg</span>
+                  <output id="talBgBrightnessValue">5%</output>
+                  <span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10H15V22H3V10M7 6H19V18H17V8H7V6Z"/></svg></span>
+                  <input id="talBgBrightness" name="tal_bg_brightness" type="range" min="0" max="100" value="5" aria-labelledby="talBgBrightLabel">
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <input id="hideCameraNumber" name="hide_camera_number" type="hidden" value="0">
+          <input id="rotation" name="rotation" type="hidden" value="0">
+          <input id="screenSwap" name="screen_swap" type="hidden" value="0">
+          <input id="brightnessPreset" name="brightness_preset" type="hidden" value="2">
+
+          <details class="menu glass">
+            <summary><span data-i="buttonsHelp">Manual</span></summary>
+            <ul class="help">
+              <li data-i="helpSingleUpDown">UP/DOWN tap — cam ±1</li>
+              <li data-i="helpHoldNav">Hold UP/DOWN — hotspot</li>
+              <li data-i="helpShortSet">SET tap — brightness</li>
+              <li data-i="helpHoldSet">Hold SET — hide number</li>
+              <li data-i="helpFactoryReset">UP+DOWN — factory reset</li>
+              <li data-i="helpBrightness">Settings page — sliders apply live</li>
+            </ul>
+          </details>
+
+          <div class="acts">
+            <button type="submit" id="saveDisplay" class="btn ok">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z"/></svg>
+              <span class="btn-label" data-i="saveDisplay">Save</span>
+            </button>
+            <button type="button" id="finish" class="btn go">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z"/></svg>
+              <span class="btn-label" data-i="finish">Finish</span>
+            </button>
+            <button type="button" id="resetAll" class="btn bad">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/></svg>
+              <span class="btn-label" data-i="resetAll">Reset</span>
+            </button>
+          </div>
+          <button type="button" id="setupAgain" class="btn go" data-aria="setupAgain" aria-label="Set up again">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z"/></svg>
+            <span class="btn-label" data-i="setupAgain">Set up again</span>
+          </button>
+        </form>
       </section>
-      <section class="card">
-        <h2 data-i="brightnessTitle">亮度</h2>
-        <p class="hint" data-i="brightnessHint">三檔共用同一組比例。滑桿是最亮那一檔。操作面比演出面暗，數字比底色亮。</p>
-        <div class="presets" id="presets"></div>
-        <div class="grid" id="sliders"></div>
-      </section>
-      <section class="card">
-        <h2 data-i="pictureTitle">畫面方向</h2>
-        <div class="row">
-          <button type="button" id="rotateLeft" class="btn" data-i="turnLeft">向左轉</button>
-          <button type="button" id="rotateRight" class="btn" data-i="turnRight">向右轉</button>
-          <button type="button" id="swapScreens" class="btn" data-i="swap">對調兩面</button>
-          <button type="button" id="resetRotation" class="btn" data-i="resetPicture">回復</button>
-        </div>
-      </section>
-      <details class="advanced card">
-        <summary data-i="advanced">進階</summary>
-        <label class="field"><span data-i="hotspotName">熱點名稱</span><input id="apName" maxlength="32"></label>
-        <p class="hint" data-i="importNameHint">燈在匯入時會略過熱點名稱，所以複製設定不會讓每盞燈變成同一個名字。</p>
-        <h2 data-i="summaryTitle">目前內容</h2>
-        <ul id="summary" class="summary"></ul>
-        <h2 data-i="rawTitle">原始 JSON</h2>
-        <textarea id="rawJson" class="json" spellcheck="false"></textarea>
-        <button type="button" id="applyRaw" class="btn" data-i="applyRaw">套用 JSON</button>
-      </details>
     </div>
-    <footer class="footer"><p data-i="footer">這個網站只編輯設定檔。</p></footer>
+    <footer class="footer">
+      <p><a href="https://link.rioli.app/tallighty" target="_blank" rel="noopener" data-i="footer">Designed and built with ❤️ by Rio.</a></p>
+    </footer>
   </div>
   <script src="app.js"></script>
+
 </body>
 </html>

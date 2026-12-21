@@ -1,15 +1,1 @@
-.summary { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.summary li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
-.summary li span:first-child { color: var(--muted); }
-textarea.json {
-  width: 100%;
-  min-height: 220px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: inherit;
-  padding: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-}
-.settings-panel { margin-top: 0; }
+/* Portal styles live in theme.css. This file is kept so existing deploy paths stay valid. */
