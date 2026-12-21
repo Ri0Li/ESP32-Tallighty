@@ -50,6 +50,8 @@ secrets.yaml
 firmware/data/import-config.json
 tallighty-config*.json
 
+node_modules/
+
 .pio
 .pio-*
 .vscode

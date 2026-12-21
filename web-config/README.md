@@ -26,12 +26,11 @@ The tall Operator and Talent brightness capsules stay on this page.
 ## Local preview
 
 ```bash
-cd web-config
 npm install
 npm run dev
 ```
 
-Open the URL Wrangler prints (usually `http://localhost:8787`). A plain static server on `web-config/public` also works.
+Run those commands from the repo root. Open the URL Wrangler prints (usually `http://localhost:8787`). A plain static server on `web-config/public` also works.
 
 ## Sync theme from captive portal
 
@@ -39,34 +38,35 @@ After changing portal styles:
 
 ```bash
 ./scripts/sync-web-config-theme
-# or from this directory:
+# or from web-config/:
+npm install
 npm run sync-theme
 ```
 
 ## Deploy to Cloudflare
 
-Wrangler config lives only in this directory.
+Wrangler config lives at the repo root, because Cloudflare Workers Builds uses this repository as the project root.
 
 1. [Install Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) and log in: `npx wrangler login`
-2. Deploy from `web-config/`:
+2. Deploy from the repo root:
 
 ```bash
-cd web-config
 npm install
-npm run deploy
+npx wrangler deploy
+# or: npm run deploy
 ```
 
 ### Cloudflare Workers Builds
 
 | Setting | Value |
 |--------|--------|
-| **Root directory** | `web-config` |
+| **Root directory** | `/` (repository root; default) |
 | **Build command** | `npm install` |
 | **Deploy command** | `npx wrangler deploy` or `npm run deploy` |
 
 3. In the Cloudflare dashboard, attach a **custom domain** or use the `*.workers.dev` hostname Wrangler reports.
 
-Change the Worker name in `web-config/wrangler.jsonc` if you need a different subdomain.
+Change the Worker name in the root `wrangler.jsonc` if you need a different subdomain.
 
 ## Files
 

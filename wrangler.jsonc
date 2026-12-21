@@ -1,0 +1,12 @@
+{
+  // Cloudflare Workers Builds deploys from the repo root.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tallighty-config",
+  "compatibility_date": "2025-12-13",
+  "assets": {
+    "directory": "./web-config/public"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
