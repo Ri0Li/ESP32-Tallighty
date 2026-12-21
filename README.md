@@ -77,7 +77,7 @@ To apply that file over USB, the script copies it to `firmware/data/import-confi
 
 That staging file is gitignored. Do not commit it.
 
-[`web-config/`](web-config/) follows the same stepwise first setup, then the control page with the 4 brightness presets. It does not flash firmware. Deploy notes: [`web-config/README.md`](web-config/README.md).
+[`web-config/`](web-config/) follows the same stepwise first setup, then the control page with the 4 brightness presets. It does not flash firmware.
 
 ## Controls
 

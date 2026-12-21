@@ -1,4 +1,4 @@
-# Tallighty web config (Cloudflare)
+# Tallighty web config
 
 Static site that follows the captive portal (`firmware/data/index.html`): same glass layout, stepwise first setup, then the control page. Settings stay in the browser. **Not** a firmware flasher — no ESP Web Tools, USB, or device network calls.
 
@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-Run those commands from the repo root. Open the URL Wrangler prints (usually `http://localhost:8787`). A plain static server on `web-config/public` also works.
+Run those commands from the repo root. Open the URL it prints (usually `http://localhost:8787`). A plain static server on `web-config/public` also works.
 
 ## Sync theme from captive portal
 
@@ -43,34 +43,9 @@ npm install
 npm run sync-theme
 ```
 
-## Deploy to Cloudflare
-
-Wrangler config lives at the repo root, because Cloudflare Workers Builds uses this repository as the project root.
-
-1. [Install Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) and log in: `npx wrangler login`
-2. Deploy from the repo root:
-
-```bash
-npm install
-npx wrangler deploy
-# or: npm run deploy
-```
-
-### Cloudflare Workers Builds
-
-| Setting | Value |
-|--------|--------|
-| **Root directory** | `/` (repository root; default) |
-| **Build command** | `npm install` |
-| **Deploy command** | `npx wrangler deploy` or `npm run deploy` |
-
-3. In the Cloudflare dashboard, attach a **custom domain** or use the `*.workers.dev` hostname Wrangler reports.
-
-Change the Worker name in the root `wrangler.jsonc` if you need a different subdomain.
-
 ## Files
 
 - `public/index.html` — portal shell with stepwise first setup and the control page
 - `public/theme.css` — copied from captive portal (run sync script after portal CSS changes)
-- `public/app.css` — kept for existing deploy paths
+- `public/app.css` — site extras
 - `public/app.js` — stepwise setup, local save, and the 4-preset control page
