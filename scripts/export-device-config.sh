@@ -9,8 +9,7 @@ usage() {
 Usage: export-device-config.sh [options]
 
 Read the device configuration over USB serial and write tallighty-config
-JSON. That is the same file as portal Config → Export, and web-config
-import accepts it.
+JSON. web-config import and first-setup Restore backup accept that file.
 
 Plug in the ESP32-C3 with a USB cable. The script opens the USB serial
 port at 115200, sends the line "export", and saves the JSON line the

@@ -7,8 +7,8 @@ ESP32 Tallighty is a wireless tally light for live production. It connects to [T
 - Socket.IO link to Tally Arbiter
 - Three buttons, no menu
 - Captive portal for Wi‑Fi and server settings
-- Export / upload JSON to clone settings; the [config site](web-config/) edits that JSON only
-- Wi‑Fi OTA for firmware and the setup UI (LittleFS)
+- Export / upload JSON over USB to clone settings; the [config site](web-config/) follows the same stepwise first setup and control page
+- USB flash for firmware and the setup UI (LittleFS)
 - Operator and talent faces, with the camera number on by default
 
 ## Hardware
@@ -34,7 +34,7 @@ ESP32-C3 SuperMini (through-hole module). The firmware also targets the Seeed XI
 
 ## Build and flash
 
-Install [PlatformIO](https://platformio.org/) and work from [`firmware`](firmware). SuperMini below. XIAO: `-e esp32-c3-devkitm-1`, no `-c`. Bins: `.pio/build/c3-mini/` (XIAO: `.pio/build/esp32-c3-devkitm-1/`). [`partitions_ota.csv`](firmware/partitions_ota.csv): two 1.5 MB app slots, ~896 KB LittleFS. A `huge_app` unit needs one full USB flash before Wi‑Fi OTA.
+Install [PlatformIO](https://platformio.org/) and work from [`firmware`](firmware). SuperMini below. XIAO: `-e esp32-c3-devkitm-1`, no `-c`. Bins: `.pio/build/c3-mini/` (XIAO: `.pio/build/esp32-c3-devkitm-1/`). [`partitions_ota.csv`](firmware/partitions_ota.csv): two 1.5 MB app slots, ~896 KB LittleFS.
 
 ```bash
 cd firmware
@@ -44,7 +44,7 @@ pio run -c platformio.c3-mini.ini -e c3-mini -t upload
 pio run -c platformio.c3-mini.ini -e c3-mini -t uploadfs
 ```
 
-`uploadfs` once, and after [`firmware/data/index.html`](firmware/data/index.html) changes. Portal (`http://192.168.4.1` or the LAN IP): **Update firmware** = `firmware.bin`, **Update UI** = `littlefs.bin`; reboots. `upload` and OTA leave NVS. OTA is open on the LAN.
+`uploadfs` once, and after [`firmware/data`](firmware/data) changes (`index.html`, `portal-theme.css`, `portal.js`). `upload` leaves NVS. Local portal preview: `python3 scripts/portal-dev.py` then `http://127.0.0.1:8765/`.
 
 Erase NVS only (PlatformIO's Python, not `pio pkg exec esptool.py`): `~/.platformio/penv/bin/python -m esptool --chip esp32c3 erase-region 0x9000 0x5000`
 
@@ -54,11 +54,11 @@ Whole flash, then `upload` and `uploadfs`: `cd firmware && pio run -c platformio
 
 The hotspot is an open network named `Tally-` plus the last 3 digits of the MAC, for example `Tally-042`. Join it and open `http://192.168.4.1`. The first visit sets this unit’s portal password, Wi‑Fi, and the Tally Arbiter address. Later visits ask for that password. The hotspot itself has no password.
 
-If nobody is connected to the hotspot for 5 minutes, it turns off. Hold **SET** until the outer ring completes to turn it on again.
+If nobody is connected to the hotspot for 5 minutes, it turns off. Hold **UP** or **DOWN** to turn it on again.
 
 ## Config
 
-**Export** in the portal downloads `tallighty-config-XXX.json` (Wi‑Fi, server, display, and the hotspot name). The file includes the Wi‑Fi password. It does not include the portal password. **Upload** restores it (`POST /config/import`). The hotspot name in the file is ignored, so cloned units do not all advertise the same name. `listener_id` is not exported; each chip keeps its own.
+USB export writes `tallighty-config-XXX.json` (Wi‑Fi, server, display, and the hotspot name). The file includes the Wi‑Fi password. It does not include the portal password. USB import restores it. First-setup **Restore backup** writes and reads `tallighty-setup.json`: Wi‑Fi, server, and the four saved brightness presets. That setup file does not store the current brightness status. Restore brings back the four presets and leaves the current brightness as it is. The hotspot name in a USB file is ignored, so cloned units do not all advertise the same name. `listener_id` is not exported; each chip keeps its own.
 
 Plug in the ESP32-C3 over USB, then:
 
@@ -68,7 +68,7 @@ Plug in the ESP32-C3 over USB, then:
 
 USB serial (`export`). Pass `--port` when auto-detect is not the right device.
 
-To apply that file over USB, the script copies it to `firmware/data/import-config.json` and flashes. On boot, firmware applies it once (same rules as portal Upload), then deletes it. On failure it writes `/import-config.failed`.
+To apply that file over USB, the script copies it to `firmware/data/import-config.json` and flashes. On boot, firmware applies it once (same rules as first-setup Restore backup), then deletes it. On failure it writes `/import-config.failed`.
 
 ```bash
 ./scripts/flash-with-config.sh /path/to/tallighty-config-XXXXXX.json
@@ -77,7 +77,7 @@ To apply that file over USB, the script copies it to `firmware/data/import-confi
 
 That staging file is gitignored. Do not commit it.
 
-[`web-config/`](web-config/) edits the same JSON (Wi‑Fi, server, display, hotspot name). It does not flash firmware. Deploy notes: [`web-config/README.md`](web-config/README.md).
+[`web-config/`](web-config/) follows the same stepwise first setup, then the control page with the 4 brightness presets. It does not flash firmware. Deploy notes: [`web-config/README.md`](web-config/README.md).
 
 ## Controls
 
@@ -87,11 +87,12 @@ The PCB is mounted upside down. Short **UP** lowers the camera number. Short **D
 |--------|-----|
 | Camera −1 | Short **UP** |
 | Camera +1 | Short **DOWN** |
-| Next brightness preset | Short **SET** |
-| Toggle hotspot | Hold **SET** until the outer ring finishes growing or shrinking |
-| Factory reset | **UP** + **DOWN** together (white flash, no countdown) |
+| Next brightness preset (20/40/60/80%) | Short **SET** |
+| Hide or show the number | Hold **SET** |
+| Toggle hotspot | Hold **UP** or **DOWN** |
+| Factory reset | Hold **UP** + **DOWN** until the red ring from the corner finishes |
 
-Hide or show the number, rotation, and swapping the two faces are in the portal. Three brightness presets share one mix: the operator face stays dimmer than the talent face, and the number stays brighter than the background. The portal sliders set that mix at the brightest preset.
+Rotation and swapping the two faces are in the portal. Four brightness presets (20%, 40%, 60%, 80%) share one mix: the operator face stays dimmer than the talent face, and the number stays brighter than the background. The portal sliders set that mix. Short **SET** cycles the four levels.
 
 ## Feedback
 

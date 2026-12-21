@@ -19,7 +19,7 @@ Options:
   --app-only        Only upload firmware; still stages config for a later uploadfs
   -h, --help        Show this help
 
-On boot, firmware applies /import-config.json once (same as portal Upload), then deletes it.
+On boot, firmware applies /import-config.json once (same rules as first-setup Restore backup), then deletes it.
 Serial: "[boot] applied /import-config.json (one-shot)" on success.
 EOF
 }
