@@ -47,7 +47,8 @@ secrets.yaml
 *.env
 
 # Staged CLI config import (Wi‑Fi passwords, etc.)
-firmware/data/import-config.json
+firmware/L/data/import-config.json
+firmware/S/data/import-config.json
 tallighty-config*.json
 
 node_modules/

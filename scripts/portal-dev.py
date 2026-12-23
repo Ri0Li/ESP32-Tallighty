@@ -2,13 +2,15 @@
 """Serve the Tallighty captive portal on localhost with stub device APIs."""
 from __future__ import annotations
 
+import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-ROOT = Path(__file__).resolve().parent.parent / "firmware" / "data"
+REPO_ROOT = Path(__file__).resolve().parent.parent
 PORT = 8765
+ROOT = (REPO_ROOT / "firmware" / "L" / "data").resolve()
 
 PRESET_SCALES = [20, 40, 60, 80]
 MIX_KEYS = (
@@ -342,8 +344,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    global ROOT
+    parser = argparse.ArgumentParser(description="Serve the Tallighty captive portal on localhost.")
+    parser.add_argument("--sku", choices=("L", "S", "l", "s"), default="L", help="Board firmware portal to preview (default: L)")
+    args = parser.parse_args()
+    sku = args.sku.upper()
+    ROOT = (REPO_ROOT / "firmware" / sku / "data").resolve()
+    if not ROOT.is_dir():
+        raise SystemExit(f"Portal files not found: {ROOT}")
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print(f"Portal preview: http://127.0.0.1:{PORT}/", flush=True)
+    print(f"Portal preview ({sku}): http://127.0.0.1:{PORT}/", flush=True)
     server.serve_forever()
 
 

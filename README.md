@@ -4,6 +4,8 @@
 
 ESP32 Tallighty is a wireless tally light for live production. It connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) and shows program/preview status and the camera number on two back-to-back 8×8 LED displays.
 
+Two board versions live in this repo. **L** is the original board. **S** is the smaller board. Each version has its own firmware and captive portal files.
+
 - Socket.IO link to Tally Arbiter
 - Three buttons, no menu
 - Captive portal for Wi‑Fi and server settings
@@ -13,7 +15,11 @@ ESP32 Tallighty is a wireless tally light for live production. It connects to [T
 
 ## Hardware
 
-ESP32-C3 SuperMini (through-hole module). The firmware also targets the Seeed XIAO ESP32-C3. Two 8×8 WS2812B matrices, wired through JST-XH on the PCB. Gerbers are in [`hardware/pcb`](hardware/pcb); KiCad sources are in [`hardware/kicad`](hardware/kicad). Surface-mount and through-hole soldering.
+Folder layout: [`hardware/README.md`](hardware/README.md).
+
+### Tallighty L
+
+ESP32-C3 SuperMini (through-hole module). The firmware also targets the Seeed XIAO ESP32-C3. Two 8×8 WS2812B matrices, wired through JST-XH on the PCB. Gerbers are in [`hardware/L/pcb`](hardware/L/pcb); KiCad sources are in [`hardware/L/kicad`](hardware/L/kicad). Surface-mount and through-hole soldering.
 
 | Reference | Value | Qty | Footprint |
 |-----------|-------|-----|-----------|
@@ -32,23 +38,27 @@ ESP32-C3 SuperMini (through-hole module). The firmware also targets the Seeed XI
 | Camera matrix data | 21 |
 | Talent matrix data | 20 |
 
+### Tallighty S
+
+KiCad sources belong in [`hardware/S/kicad`](hardware/S/kicad). Gerbers belong in [`hardware/S/pcb`](hardware/S/pcb). Firmware starts in [`firmware/S`](firmware/S), copied from L. Fill in the S BOM and pin map here once the board is drawn.
+
 ## Build and flash
 
-Install [PlatformIO](https://platformio.org/) and work from [`firmware`](firmware). SuperMini is the default env. XIAO: `-e esp32-c3-devkitm-1`. Bins: `.pio/build/c3-mini/` (XIAO: `.pio/build/esp32-c3-devkitm-1/`). [`partitions_ota.csv`](firmware/partitions_ota.csv): two 1.5 MB app slots, ~896 KB LittleFS.
+Install [PlatformIO](https://platformio.org/) and work from the matching firmware folder: [`firmware/L`](firmware/L) or [`firmware/S`](firmware/S). SuperMini is the default env. XIAO: `-e esp32-c3-devkitm-1`. Bins: `.pio/build/c3-mini/` (XIAO: `.pio/build/esp32-c3-devkitm-1/`). Each project has its own [`partitions_ota.csv`](firmware/L/partitions_ota.csv): two 1.5 MB app slots, ~896 KB LittleFS.
 
 ```bash
-cd firmware
+cd firmware/L                 # or firmware/S
 pio run -e c3-mini            # firmware.bin
 pio run -e c3-mini -t buildfs # littlefs.bin
 pio run -e c3-mini -t upload
 pio run -e c3-mini -t uploadfs
 ```
 
-`uploadfs` once, and after [`firmware/data`](firmware/data) changes (`index.html`, `portal-theme.css`, `portal.js`). `upload` leaves NVS. Local portal preview: `python3 scripts/portal-dev.py` then `http://127.0.0.1:8765/`.
+`uploadfs` once, and after that version’s `data` folder changes (`index.html`, `portal-theme.css`, `portal.js`). `upload` leaves NVS. Local portal preview: `python3 scripts/portal-dev.py` for L, or `python3 scripts/portal-dev.py --sku S`, then `http://127.0.0.1:8765/`.
 
 Erase NVS only (PlatformIO's Python, not `pio pkg exec esptool.py`): `~/.platformio/penv/bin/python -m esptool --chip esp32c3 erase-region 0x9000 0x5000`
 
-Whole flash, then `upload` and `uploadfs`: `cd firmware && pio run -e c3-mini -t erase`. XIAO: `cd firmware && pio run -e esp32-c3-devkitm-1 -t erase`. A wipe clears the portal password. The hotspot name returns to `Tally-` plus the last 3 digits of the MAC. **UP** + **DOWN** together does the same without USB: the faces flash white, then the unit restarts. There is no countdown.
+Whole flash, then `upload` and `uploadfs`: `cd firmware/L && pio run -e c3-mini -t erase` (S: `cd firmware/S`). XIAO: `cd firmware/L && pio run -e esp32-c3-devkitm-1 -t erase`. A wipe clears the portal password. The hotspot name returns to `Tally-` plus the last 3 digits of the MAC. **UP** + **DOWN** together does the same without USB: the faces flash white, then the unit restarts. There is no countdown.
 
 ## Setup
 
@@ -68,10 +78,11 @@ Plug in the ESP32-C3 over USB, then:
 
 USB serial (`export`). Pass `--port` when auto-detect is not the right device.
 
-To apply that file over USB, the script copies it to `firmware/data/import-config.json` and flashes. On boot, firmware applies it once (same rules as first-setup Restore backup), then deletes it. On failure it writes `/import-config.failed`.
+To apply that file over USB, the script copies it to `firmware/L/data/import-config.json` (S: `firmware/S/data/import-config.json`) and flashes. On boot, firmware applies it once (same rules as first-setup Restore backup), then deletes it. On failure it writes `/import-config.failed`.
 
 ```bash
 ./scripts/flash-with-config.sh /path/to/tallighty-config-XXXXXX.json
+# S board: --sku S
 # XIAO: -e xiao     settings only, app already current: --fs-only
 ```
 

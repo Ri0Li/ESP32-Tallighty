@@ -2,7 +2,21 @@
 # Copy captive-portal CSS variables and components into web-config/theme.css
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="$ROOT/firmware/data/portal-theme.css"
+SKU="${1:-L}"
+case "$SKU" in
+  L|l) SKU="L" ;;
+  S|s) SKU="S" ;;
+  -h|--help)
+    echo "Usage: sync-web-config-theme [L|S]"
+    echo "Default SKU is L."
+    exit 0
+    ;;
+  *)
+    echo "Unknown SKU: $SKU (use L or S)" >&2
+    exit 1
+    ;;
+esac
+SRC="$ROOT/firmware/$SKU/data/portal-theme.css"
 OUT="$ROOT/web-config/public/theme.css"
 if [[ ! -f "$SRC" ]]; then
   echo "Missing $SRC" >&2
@@ -10,4 +24,4 @@ if [[ ! -f "$SRC" ]]; then
 fi
 mkdir -p "$(dirname "$OUT")"
 cp "$SRC" "$OUT"
-echo "Wrote $OUT from captive portal styles"
+echo "Wrote $OUT from Tallighty $SKU captive portal styles"

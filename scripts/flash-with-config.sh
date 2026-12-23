@@ -5,15 +5,17 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-DATA_DIR="$REPO_ROOT/firmware/data"
+SKU="L"
+DATA_DIR=""
 IMPORT_NAME="import-config.json"
-IMPORT_PATH="$DATA_DIR/$IMPORT_NAME"
+IMPORT_PATH=""
 
 usage() {
   cat <<'EOF'
 Usage: flash-with-config.sh [options] <tallighty-config.json>
 
 Options:
+  --sku SKU         Board firmware: L (default) or S
   -e, --env ENV     PlatformIO env: c3-mini (default) or xiao
   --fs-only         Only upload LittleFS (config import file); skip app upload
   --app-only        Only upload firmware; still stages config for a later uploadfs
@@ -31,6 +33,10 @@ CONFIG=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --sku)
+      SKU="${2:?}"
+      shift 2
+      ;;
     -e|--env)
       ENV="${2:?}"
       shift 2
@@ -64,8 +70,26 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+case "$SKU" in
+  L|l) SKU="L" ;;
+  S|s) SKU="S" ;;
+  *)
+    echo "Unknown SKU: $SKU (use L or S)" >&2
+    exit 1
+    ;;
+esac
+
+DATA_DIR="$REPO_ROOT/firmware/$SKU/data"
+IMPORT_PATH="$DATA_DIR/$IMPORT_NAME"
+FIRMWARE_DIR="$REPO_ROOT/firmware/$SKU"
+
 if [[ -z "$CONFIG" ]]; then
   usage >&2
+  exit 1
+fi
+
+if [[ ! -d "$FIRMWARE_DIR" ]]; then
+  echo "Firmware project not found: $FIRMWARE_DIR" >&2
   exit 1
 fi
 
@@ -96,7 +120,7 @@ mkdir -p "$DATA_DIR"
 cp "$CONFIG" "$IMPORT_PATH"
 echo "Staged $IMPORT_PATH (removed on exit)"
 
-cd "$REPO_ROOT/firmware"
+cd "$FIRMWARE_DIR"
 
 if [[ "$UPLOAD_APP" -eq 1 ]]; then
   "${PIO[@]}" -t upload
