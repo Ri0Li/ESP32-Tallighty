@@ -462,9 +462,7 @@ function clampPresetChannel(value, fallback) {
   return Math.min(100, Math.max(0, Math.round(number)));
 }
 function readSetupPresets(doc) {
-  const raw = Array.isArray(doc && doc.presets)
-    ? doc.presets
-    : (doc && doc.display && Array.isArray(doc.display.presets) ? doc.display.presets : null);
+  const raw = doc && doc.display && Array.isArray(doc.display.presets) ? doc.display.presets : null;
   if (!raw || !raw.length) return null;
   const next = presetLevels.map(level => ({ level: level }));
   let found = false;
@@ -549,14 +547,13 @@ function portalError(message) {
   return text || tr('failed');
 }
 function setupBackupDoc(ssid, pass, serverIp, presets) {
-  const doc = {
-    format: 'tallighty-setup',
+  return {
+    format: 'tallighty-config',
     version: 1,
     wifi: { ssid: ssid, pass: pass },
-    server: { ip: serverIp }
+    server: { ip: serverIp },
+    display: { presets: setupPresetPayload(presets) }
   };
-  if (presets && presets.length) doc.presets = setupPresetPayload(presets);
-  return doc;
 }
 function showSetupStep(step) {
   setupStep = step;
@@ -584,12 +581,10 @@ async function postForm(url, data) {
   if (!response.ok) throw new Error(portalError(await response.text() || tr('failed')));
   return response;
 }
-async function importSetupBackup(file) {
-  const text = await file.text();
-  let doc;
-  try { doc = JSON.parse(text); } catch (e) { throw new Error(tr('badBackup')); }
-  const format = doc && doc.format;
-  if (format !== 'tallighty-setup' && format !== 'tallighty-config') throw new Error(tr('badBackup'));
+function importSetupBackupDoc(doc) {
+  if (!doc || doc.format !== 'tallighty-config' || Number(doc.version) !== 1) {
+    throw new Error(tr('badBackup'));
+  }
   const wifi = doc.wifi || {};
   const server = doc.server || {};
   const ssid = String(wifi.ssid || '').trim();
@@ -604,6 +599,12 @@ async function importSetupBackup(file) {
   if (!$('setupApName').value) $('setupApName').value = setupFactorySsid;
   backupPresets = readSetupPresets(doc);
 }
+async function importSetupBackup(file) {
+  const text = await file.text();
+  let doc;
+  try { doc = JSON.parse(text); } catch (e) { throw new Error(tr('badBackup')); }
+  importSetupBackupDoc(doc);
+}
 async function confirmSetup() {
   const button = $('setupConfirmBtn');
   button.disabled = true;
@@ -614,7 +615,7 @@ async function confirmSetup() {
     const serverIp = ($('setupServer').value || '').trim();
     const wifiPass = resolvedWifiPass();
     if (setupMode === 'backup') {
-      const response = await fetch('/config/import?setup=1', {
+      const response = await fetch('/config/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(setupBackupDoc(ssid, wifiPass, serverIp, backupPresets))
@@ -713,6 +714,15 @@ async function boot() {
   if (!session.hasPassword) {
     prepareSetupView(state, false);
     show('setupView');
+    try {
+      const pending = await fetch('/pending-setup', { cache: 'no-store' });
+      if (pending.ok) {
+        importSetupBackupDoc(await pending.json());
+        setupMode = 'backup';
+        showSetupStep('pass');
+        return;
+      }
+    } catch (e) {}
     showSetupStep('choice');
     return;
   }

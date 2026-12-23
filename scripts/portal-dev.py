@@ -104,6 +104,9 @@ class Handler(BaseHTTPRequestHandler):
             authed = (not STATE["hasPassword"]) or ("tl=ok" in self.headers.get("Cookie", ""))
             self.send_json({"hasPassword": STATE["hasPassword"], "authed": authed})
             return
+        if path == "/pending-setup":
+            self.send_text("No pending backup.", 404)
+            return
         if path == "/display-state":
             authed = (not STATE["hasPassword"]) or ("tl=ok" in self.headers.get("Cookie", ""))
             if STATE["hasPassword"] and not authed:
@@ -244,75 +247,36 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.send_text("Invalid JSON.", 400)
                 return
-            fmt = doc.get("format")
-            setup_q = parse_qs(urlparse(self.path).query).get("setup", [""])[0]
-            setup_restore = (not STATE["hasPassword"]) or setup_q in ("1", "true")
-            if setup_restore:
-                if fmt not in ("tallighty-setup", "tallighty-config"):
-                    self.send_text("Invalid config format.", 400)
-                    return
-            elif fmt != "tallighty-config":
+            if doc.get("format") != "tallighty-config" or int(doc.get("version") or 0) != 1:
                 self.send_text("Invalid config format.", 400)
                 return
             wifi = doc.get("wifi") if isinstance(doc.get("wifi"), dict) else {}
             server_cfg = doc.get("server") if isinstance(doc.get("server"), dict) else {}
-            if "ssid" in wifi:
-                STATE["ssid"] = str(wifi.get("ssid") or "")
-            if "pass" in wifi:
-                STATE["wifiPass"] = str(wifi.get("pass") or "")
-            if "ip" in server_cfg:
-                STATE["server"] = str(server_cfg.get("ip") or "")
-            # Hotspot name is ignored. First-setup restore keeps current brightness status.
-            preset_source = None
-            if setup_restore:
-                if isinstance(doc.get("presets"), list):
-                    preset_source = doc.get("presets")
-                elif isinstance(doc.get("display"), dict) and isinstance(doc["display"].get("presets"), list):
-                    preset_source = doc["display"].get("presets")
-                if preset_source:
-                    presets = default_presets()
-                    for index, preset in enumerate(preset_source[:4]):
-                        if not isinstance(preset, dict):
-                            continue
-                        slot = index
-                        level = preset.get("level")
-                        if level in PRESET_SCALES:
-                            slot = PRESET_SCALES.index(level)
-                        presets[slot] = {
-                            key: int(preset.get(key, presets[slot][key]))
-                            for key, _form, _default in MIX_KEYS
-                        }
-                    STATE["presets"] = presets
-            if not setup_restore and isinstance(doc.get("display"), dict):
-                display = doc["display"]
-                if "camera" in display:
-                    STATE["camera"] = int(display["camera"])
-                if "camTextBrightness" in display:
-                    STATE["camTextBrightness"] = int(display["camTextBrightness"])
-                if "camBgBrightness" in display:
-                    STATE["camBgBrightness"] = int(display["camBgBrightness"])
-                if "talTextBrightness" in display:
-                    STATE["talTextBrightness"] = int(display["talTextBrightness"])
-                if "talBgBrightness" in display:
-                    STATE["talBgBrightness"] = int(display["talBgBrightness"])
-                if "brightnessPreset" in display:
-                    STATE["brightnessPreset"] = min(3, max(0, int(display["brightnessPreset"])))
-                if isinstance(display.get("presets"), list) and display["presets"]:
-                    presets = default_presets()
-                    for index, preset in enumerate(display["presets"][:4]):
-                        if isinstance(preset, dict):
-                            presets[index] = {
-                                key: int(preset.get(key, presets[index][key]))
-                                for key, _form, _default in MIX_KEYS
-                            }
-                    STATE["presets"] = presets
-                    recall_preset(STATE["brightnessPreset"])
-                if "rotation" in display:
-                    STATE["rotation"] = int(display["rotation"])
-                if "screenSwap" in display:
-                    STATE["screenSwap"] = bool(display["screenSwap"])
-                if "hideCameraNumber" in display:
-                    STATE["hideCameraNumber"] = bool(display["hideCameraNumber"])
+            display = doc.get("display") if isinstance(doc.get("display"), dict) else {}
+            if not isinstance(display.get("presets"), list):
+                self.send_text("Invalid config format.", 400)
+                return
+            ssid = str(wifi.get("ssid") or "").strip()
+            server_ip = str(server_cfg.get("ip") or "").strip()
+            if not ssid or not server_ip:
+                self.send_text("Invalid config format.", 400)
+                return
+            STATE["ssid"] = ssid
+            STATE["wifiPass"] = str(wifi.get("pass") or "")
+            STATE["server"] = server_ip
+            presets = default_presets()
+            for index, preset in enumerate(display["presets"][:4]):
+                if not isinstance(preset, dict):
+                    continue
+                slot = index
+                level = preset.get("level")
+                if level in PRESET_SCALES:
+                    slot = PRESET_SCALES.index(level)
+                presets[slot] = {
+                    key: int(preset.get(key, presets[slot][key]))
+                    for key, _form, _default in MIX_KEYS
+                }
+            STATE["presets"] = presets
             self.send_text("Config imported.")
             return
         if path == "/finish-setup":

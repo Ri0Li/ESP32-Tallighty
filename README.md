@@ -4,12 +4,12 @@
 
 ESP32 Tallighty is a wireless tally light for live production. It connects to [Tally Arbiter](https://github.com/josephdadams/TallyArbiter) and shows program/preview status and the camera number on two back-to-back 8×8 LED displays.
 
-Two board versions live in this repo. **L** is the original board. **S** is the smaller board. Each version has its own firmware and captive portal files.
+Two board versions live in this repo. **L** is the original board. **S** is the smaller board. Each version has its own firmware and captive portal files. The [config site](web-config/) makes a config JSON on one desktop page.
 
 - Socket.IO link to Tally Arbiter
 - Three buttons, no menu
 - Captive portal for Wi‑Fi and server settings
-- Export / upload JSON over USB to clone settings; the [config site](web-config/) follows the same stepwise first setup and control page
+- Upload one config JSON from the portal or over USB; the [config site](web-config/) makes that JSON
 - USB flash for firmware and the setup UI (LittleFS)
 - Operator and talent faces, with the camera number on by default
 
@@ -68,27 +68,21 @@ If nobody is connected to the hotspot for 5 minutes, it turns off. Hold **UP** o
 
 ## Config
 
-USB export writes `tallighty-config-XXX.json` (Wi‑Fi, server, display, and the hotspot name). The file includes the Wi‑Fi password. It does not include the portal password. USB import restores it. First-setup **Restore backup** writes and reads `tallighty-setup.json`: Wi‑Fi, server, and the four saved brightness presets. That setup file does not store the current brightness status. Restore brings back the four presets and leaves the current brightness as it is. The hotspot name in a USB file is ignored, so cloned units do not all advertise the same name. `listener_id` is not exported; each chip keeps its own.
+There is one config JSON. It carries `wifi.ssid`, `wifi.pass`, `server.ip`, and `display.presets`. The light does not export JSON. [`web-config/`](web-config/) makes the file.
 
-Plug in the ESP32-C3 over USB, then:
+Portal **Restore backup** and USB upload use that same file. Neither one finishes setup by itself. After the file is loaded, the portal still asks for the login password and the rest of first setup. Confirm then saves Wi‑Fi, the server address, and the four brightness presets. Current brightness status is left as it is. The hotspot name is not in the file, so each unit keeps its own name.
 
-```bash
-./scripts/export-device-config.sh
-```
-
-USB serial (`export`). Pass `--port` when auto-detect is not the right device.
-
-To apply that file over USB, the script copies it to `firmware/L/data/import-config.json` (S: `firmware/S/data/import-config.json`) and flashes. On boot, firmware applies it once (same rules as first-setup Restore backup), then deletes it. On failure it writes `/import-config.failed`.
+To upload that file over USB, the script copies it to `firmware/L/data/import-config.json` (S: `firmware/S/data/import-config.json`) and flashes. On boot the light stages it. Open the hotspot and finish setup. On a bad file it writes `/import-config.failed`.
 
 ```bash
-./scripts/flash-with-config.sh /path/to/tallighty-config-XXXXXX.json
+./scripts/flash-with-config.sh /path/to/tallighty-config.json
 # S board: --sku S
 # XIAO: -e xiao     settings only, app already current: --fs-only
 ```
 
 That staging file is gitignored. Do not commit it.
 
-[`web-config/`](web-config/) follows the same stepwise first setup, then the control page with the 4 brightness presets. It does not flash firmware.
+[`web-config/`](web-config/) makes that JSON on one desktop page. It does not ask you to log in and does not flash firmware. Reloading the page clears the form. **Reset** clears it too. The captive portal on the light stays stepwise.
 
 ## Controls
 

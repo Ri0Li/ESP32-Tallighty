@@ -1,1 +1,140 @@
-/* Portal styles live in theme.css. This file is kept so existing deploy paths stay valid. */
+/* Portal styles live in theme.css. Desktop web-config layout lives here. */
+:root {
+  --w: min(96vw, 1180px);
+  --u: 4px;
+  --gap: 12px;
+  --pad: 16px;
+  --ctl: 40px;
+  --fs: 15px;
+  --fs-sm: 13px;
+  --r: 10px;
+  --r-card: 16px;
+  --r-tile: 12px;
+}
+
+body {
+  font-size: var(--fs);
+}
+
+.shell {
+  width: var(--w);
+  padding: 24px 20px 32px;
+}
+
+.app-title {
+  font-size: 28px;
+  margin-bottom: 12px;
+}
+
+.topbar {
+  margin-bottom: 20px;
+}
+
+.brand-logo {
+  height: 28px;
+  max-width: 184px;
+}
+
+.theme-btn,
+.lang {
+  height: var(--ctl);
+  min-height: var(--ctl);
+}
+
+.lang span[data-i] {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  font-size: var(--fs-sm);
+}
+
+.lang select {
+  max-width: 140px;
+  font-size: var(--fs-sm);
+}
+
+.btn,
+input,
+select {
+  font-size: var(--fs);
+}
+
+.btn .btn-label,
+.tile .lbl {
+  font-size: 13px;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+}
+
+.block h2,
+.bright-head {
+  font-size: 16px;
+  padding-left: 2px;
+}
+
+.settings-page {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.92fr) minmax(420px, 1.08fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.settings-col {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.file-pick .btn {
+  width: 100%;
+}
+
+#exportBackup,
+#resetConfig {
+  width: 100%;
+}
+
+#resetConfig {
+  margin-top: 8px;
+}
+
+.cc .tile,
+.bright-presets .tile {
+  aspect-ratio: auto;
+  min-height: 76px;
+}
+
+.face-pills .pill {
+  aspect-ratio: auto;
+  height: 280px;
+  min-height: 280px;
+}
+
+.bright {
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .face-pills .pill {
+    height: 220px;
+    min-height: 220px;
+  }
+
+  .lang span[data-i] {
+    display: none;
+  }
+}

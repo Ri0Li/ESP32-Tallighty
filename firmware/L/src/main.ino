@@ -182,9 +182,11 @@ bool portalRoutesRegistered = false;
 bool littleFsMounted = false;
 static const char *const IMPORT_CONFIG_PATH = "/import-config.json";
 static const char *const IMPORT_CONFIG_FAILED_PATH = "/import-config.failed";
+bool pendingSetupImport = false;
 
-bool applyImportedConfig(JsonDocument &doc, String &error, bool setupRestore);
+bool applyImportedConfig(JsonDocument &doc, String &error);
 void tryImportConfigFromLittleFs();
+void discardPendingImportFiles();
 unsigned long socketStatusDeadlineMs = 0;
 const unsigned long SOCKET_STATUS_TIMEOUT_MS = 10000;
 const unsigned long LINK_DROP_GRACE_MS = 5000;
@@ -1717,7 +1719,7 @@ void initNetworkSubsystem() {
   preferences.end();
   applyDisplaySettings();
   tryImportConfigFromLittleFs();
-  firstSetupHotspot = wifi_ssid.length() == 0;
+  firstSetupHotspot = wifi_ssid.length() == 0 || pendingSetupImport;
   Serial.printf("[boot] cfg ssid=%s server=%s cam=%d\n",
                 wifi_ssid.length() ? wifi_ssid.c_str() : "(none)",
                 ta_server_ip.length() ? ta_server_ip.c_str() : "(none)",
@@ -2167,6 +2169,7 @@ void handleFinishSetup() {
     return;
   }
   server.send(200, "text/plain", "Setup finished.");
+  discardPendingImportFiles();
   // Confirm is what closes the first-setup hotspot, after this response
   // has gone out. Saving the hotspot name earlier must not stop it.
   if (firstSetupHotspot && !firstSetupStopPending) {
@@ -2224,6 +2227,7 @@ void scheduleFactoryReset() {
     Serial.println("[reset] unable to clear saved settings");
     return;
   }
+  discardPendingImportFiles();
   resetInMemoryAfterFactoryClear();
   factoryResetPending = true;
   factoryResetAtMs = millis() + FACTORY_RESET_RESTART_DELAY_MS;
@@ -2242,6 +2246,10 @@ bool tryBootFactoryResetHold() {
       if (!clearTallyStoreNvs()) {
         Serial.println("[reset] boot hold: NVS clear failed");
         return false;
+      }
+      if (LittleFS.begin(false)) {
+        LittleFS.remove(IMPORT_CONFIG_PATH);
+        LittleFS.remove(IMPORT_CONFIG_FAILED_PATH);
       }
       renderSolidRed();
       showDisplays();
@@ -2262,6 +2270,7 @@ void resetAllSettings() {
     server.send(500, "text/plain", "Unable to clear saved settings.");
     return;
   }
+  discardPendingImportFiles();
   resetInMemoryAfterFactoryClear();
   factoryResetPending = true;
   factoryResetAtMs = millis() + FACTORY_RESET_RESTART_DELAY_MS;
@@ -2333,50 +2342,6 @@ void handleDisplayState() {
   server.send(200, "application/json", payload);
 }
 
-void fillConfigExportDocument(JsonDocument& doc) {
-  doc["format"] = "tallighty-config";
-  doc["version"] = 2;
-  doc["firmware"] = FIRMWARE_VERSION;
-  doc["apSuffix"] = ap_id_suffix;
-  JsonObject wifi = doc["wifi"].to<JsonObject>();
-  wifi["ssid"] = wifi_ssid;
-  wifi["pass"] = wifi_password;
-  // Recorded for the owner. Import ignores it so cloned units keep their own name.
-  JsonObject hotspot = doc["hotspot"].to<JsonObject>();
-  hotspot["ssid"] = ap_ssid;
-  JsonObject serverCfg = doc["server"].to<JsonObject>();
-  serverCfg["ip"] = ta_server_ip;
-  JsonObject display = doc["display"].to<JsonObject>();
-  display["camera"] = targetCameraNum;
-  display["camTextBrightness"] = camTextBrightnessPercent;
-  display["camBgBrightness"] = camBgBrightnessPercent;
-  display["talTextBrightness"] = talTextBrightnessPercent;
-  display["talBgBrightness"] = talBgBrightnessPercent;
-  display["brightnessPreset"] = brightnessPreset;
-  JsonArray presetMixes = display["presets"].to<JsonArray>();
-  for (int i = 0; i < PRESET_COUNT; ++i) {
-    JsonObject preset = presetMixes.add<JsonObject>();
-    preset["camTextBrightness"] = brightnessPresets[i].camText;
-    preset["camBgBrightness"] = brightnessPresets[i].camBg;
-    preset["talTextBrightness"] = brightnessPresets[i].talText;
-    preset["talBgBrightness"] = brightnessPresets[i].talBg;
-  }
-  display["rotation"] = cameraRotation;
-  display["screenSwap"] = screensSwapped;
-  display["hideCameraNumber"] = hideCameraNumber;
-}
-
-void fillSetupPresetArray(JsonArray presets) {
-  for (int i = 0; i < PRESET_COUNT; ++i) {
-    JsonObject preset = presets.add<JsonObject>();
-    preset["level"] = PRESET_SCALE_PCT[i];
-    preset["camTextBrightness"] = brightnessPresets[i].camText;
-    preset["camBgBrightness"] = brightnessPresets[i].camBg;
-    preset["talTextBrightness"] = brightnessPresets[i].talText;
-    preset["talBgBrightness"] = brightnessPresets[i].talBg;
-  }
-}
-
 void applyImportedPresetMixes(JsonArray presetMixes) {
   for (int i = 0; i < static_cast<int>(presetMixes.size()); ++i) {
     JsonObject preset = presetMixes[i].as<JsonObject>();
@@ -2406,169 +2371,64 @@ void applyImportedPresetMixes(JsonArray presetMixes) {
   }
 }
 
-void fillSetupExportDocument(JsonDocument& doc) {
-  doc["format"] = "tallighty-setup";
-  doc["version"] = 1;
-  JsonObject wifi = doc["wifi"].to<JsonObject>();
-  wifi["ssid"] = wifi_ssid;
-  wifi["pass"] = wifi_password;
-  JsonObject serverCfg = doc["server"].to<JsonObject>();
-  serverCfg["ip"] = ta_server_ip;
-  JsonArray presets = doc["presets"].to<JsonArray>();
-  fillSetupPresetArray(presets);
+void discardPendingImportFiles() {
+  pendingSetupImport = false;
+  if (!littleFsMounted) return;
+  if (LittleFS.exists(IMPORT_CONFIG_PATH)) LittleFS.remove(IMPORT_CONFIG_PATH);
+  if (LittleFS.exists(IMPORT_CONFIG_FAILED_PATH)) LittleFS.remove(IMPORT_CONFIG_FAILED_PATH);
 }
 
-void handleConfigExport() {
-  if (!requirePortalAuth()) return;
-  const bool setupExport = server.hasArg("setup");
-  JsonDocument doc;
-  if (setupExport) fillSetupExportDocument(doc);
-  else fillConfigExportDocument(doc);
-  String payload;
-  serializeJsonPretty(doc, payload);
-  const String exportName = setupExport
-                              ? String("tallighty-setup.json")
-                              : (ap_id_suffix.length() > 0
-                                   ? String("tallighty-config-") + ap_id_suffix + ".json"
-                                   : String("tallighty-config.json"));
-  server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Content-Disposition",
-                    String("attachment; filename=\"") + exportName + "\"");
-  server.send(200, "application/json", payload);
-}
-
-// USB CDC (115200): the line "export" prints one JSON line, same document as
-// GET /config/export. It does not change the hotspot.
-void serviceUsbConfigExport() {
-  static char line[8];
-  static uint8_t used = 0;
-  static bool discard = false;
-  while (Serial.available() > 0) {
-    const int raw = Serial.read();
-    if (raw < 0) break;
-    const char c = static_cast<char>(raw);
-    if (c == '\r') continue;
-    if (c != '\n') {
-      if (!discard && used < sizeof(line)) {
-        line[used++] = c;
-      } else {
-        discard = true;
-      }
-      continue;
-    }
-    const bool exportCmd = !discard && used == 6 && line[0] == 'e' && line[1] == 'x' &&
-                           line[2] == 'p' && line[3] == 'o' && line[4] == 'r' &&
-                           line[5] == 't';
-    used = 0;
-    discard = false;
-    if (!exportCmd) continue;
-    JsonDocument doc;
-    fillConfigExportDocument(doc);
-    String payload;
-    if (serializeJson(doc, payload) == 0 || payload.length() == 0) continue;
-    Serial.println(payload);
-    Serial.flush();
-  }
-}
-
-bool applyImportedConfig(JsonDocument& doc, String& error, bool setupRestore) {
+bool configDocumentLooksValid(JsonDocument& doc, String& error) {
   const char* format = doc["format"] | "";
-  const bool setupFormat = strcmp(format, "tallighty-setup") == 0;
-  const bool configFormat = strcmp(format, "tallighty-config") == 0;
-  if (setupRestore) {
-    if (!setupFormat && !configFormat) {
-      error = "Invalid config format.";
-      return false;
-    }
-  } else if (!configFormat) {
+  if (strcmp(format, "tallighty-config") != 0) {
     error = "Invalid config format.";
     return false;
   }
-  const int fileVersion = doc["version"] | 1;
-  if (setupFormat) {
-    if (fileVersion != 1) {
-      error = "Unsupported config version.";
-      return false;
-    }
-  } else if (fileVersion < 1 || fileVersion > 2) {
+  if ((doc["version"] | 0) != 1) {
     error = "Unsupported config version.";
     return false;
   }
-
-  String newSsid = wifi_ssid;
-  String newWifiPass = wifi_password;
-  String newServer = ta_server_ip;
-  int newCamera = targetCameraNum;
-  int newCamText = camTextBrightnessPercent;
-  int newCamBg = camBgBrightnessPercent;
-  int newTalText = talTextBrightnessPercent;
-  int newTalBg = talBgBrightnessPercent;
-  int newRotation = cameraRotation;
-  int newPreset = brightnessPreset;
-  bool newSwap = screensSwapped;
-  bool newHide = hideCameraNumber;
-
-  if (doc["wifi"].is<JsonObject>()) {
-    JsonObject wifi = doc["wifi"].as<JsonObject>();
-    if (wifi["ssid"].is<const char*>()) {
-      newSsid = String(wifi["ssid"].as<const char*>());
-      if (newSsid.length() > 0 && !validPortalValue(newSsid, 32)) {
-        error = "Invalid Wi-Fi name.";
-        return false;
-      }
-    }
-    if (wifi["pass"].is<const char*>()) {
-      newWifiPass = String(wifi["pass"].as<const char*>());
-      if (newWifiPass.length() > 63 || newWifiPass.indexOf('\n') >= 0 ||
-          newWifiPass.indexOf('\r') >= 0) {
-        error = "Invalid Wi-Fi password.";
-        return false;
-      }
+  if (!doc["wifi"].is<JsonObject>() || !doc["server"].is<JsonObject>() ||
+      !doc["display"].is<JsonObject>() || !doc["display"]["presets"].is<JsonArray>()) {
+    error = "Invalid config format.";
+    return false;
+  }
+  JsonObject wifi = doc["wifi"].as<JsonObject>();
+  JsonObject serverCfg = doc["server"].as<JsonObject>();
+  if (!wifi["ssid"].is<const char*>() || !serverCfg["ip"].is<const char*>()) {
+    error = "Invalid config format.";
+    return false;
+  }
+  const String ssid = String(wifi["ssid"].as<const char*>());
+  const String serverIp = String(serverCfg["ip"].as<const char*>());
+  if (!validPortalValue(ssid, 32)) {
+    error = "Invalid Wi-Fi name.";
+    return false;
+  }
+  if (!validPortalValue(serverIp, 64)) {
+    error = "Invalid Tally Arbiter computer address.";
+    return false;
+  }
+  if (wifi["pass"].is<const char*>()) {
+    const String pass = String(wifi["pass"].as<const char*>());
+    if (pass.length() > 63 || pass.indexOf('\n') >= 0 || pass.indexOf('\r') >= 0) {
+      error = "Invalid Wi-Fi password.";
+      return false;
     }
   }
+  return true;
+}
 
-  // hotspot.ssid, hotspot.pass, and apSuffix are ignored on import so a
-  // restored or cloned unit keeps its own hotspot name.
+bool applyImportedConfig(JsonDocument& doc, String& error) {
+  if (!configDocumentLooksValid(doc, error)) return false;
 
-  if (doc["server"].is<JsonObject>()) {
-    JsonObject serverCfg = doc["server"].as<JsonObject>();
-    if (serverCfg["ip"].is<const char*>()) {
-      newServer = String(serverCfg["ip"].as<const char*>());
-      if (newServer.length() > 0 && !validPortalValue(newServer, 64)) {
-        error = "Invalid Tally Arbiter computer address.";
-        return false;
-      }
-    }
-  }
-
-  if (!setupRestore && doc["display"].is<JsonObject>()) {
-    JsonObject display = doc["display"].as<JsonObject>();
-    if (!display["hideCameraNumber"].isNull()) newHide = display["hideCameraNumber"].as<bool>();
-    if (!display["screenSwap"].isNull()) newSwap = display["screenSwap"].as<bool>();
-    if (!display["brightnessPreset"].isNull()) {
-      newPreset = constrain(display["brightnessPreset"].as<int>(), 0, PRESET_COUNT - 1);
-    }
-    if (!display["rotation"].isNull()) {
-      newRotation = constrain(display["rotation"].as<int>(), 0, 3);
-    }
-    if (!display["camTextBrightness"].isNull()) {
-      newCamText = constrain(display["camTextBrightness"].as<int>(), 0, 100);
-    }
-    if (!display["camBgBrightness"].isNull()) {
-      newCamBg = constrain(display["camBgBrightness"].as<int>(), 0, 100);
-    }
-    if (!display["talTextBrightness"].isNull()) {
-      newTalText = constrain(display["talTextBrightness"].as<int>(), 0, 100);
-    }
-    if (!display["talBgBrightness"].isNull()) {
-      newTalBg = constrain(display["talBgBrightness"].as<int>(), 0, 100);
-    }
-    if (!display["camera"].isNull()) {
-      newCamera = constrain(display["camera"].as<int>(), CAMERA_NUM_MIN, CAMERA_NUM_MAX);
-    } else {
-      newCamera = constrain(newCamera, CAMERA_NUM_MIN, CAMERA_NUM_MAX);
-    }
-  }
+  JsonObject wifi = doc["wifi"].as<JsonObject>();
+  JsonObject serverCfg = doc["server"].as<JsonObject>();
+  const String newSsid = String(wifi["ssid"].as<const char*>());
+  const String newWifiPass = wifi["pass"].is<const char*>()
+                               ? String(wifi["pass"].as<const char*>())
+                               : String("");
+  const String newServer = String(serverCfg["ip"].as<const char*>());
 
   if (!preferences.begin("tally-store", false)) {
     error = "Unable to save config.";
@@ -2583,39 +2443,10 @@ bool applyImportedConfig(JsonDocument& doc, String& error, bool setupRestore) {
   wifi_ssid = newSsid;
   wifi_password = newWifiPass;
   ta_server_ip = newServer;
-  if (setupRestore) {
-    // Restore the four saved presets only. Leave the current brightness
-    // status alone: selected preset and live mix stay as they are.
-    if (doc["presets"].is<JsonArray>()) {
-      applyImportedPresetMixes(doc["presets"].as<JsonArray>());
-      persistDisplaySettings();
-    } else if (doc["display"].is<JsonObject>() && doc["display"]["presets"].is<JsonArray>()) {
-      applyImportedPresetMixes(doc["display"]["presets"].as<JsonArray>());
-      persistDisplaySettings();
-    }
-    configureWebSocket();
-    configurationApplyPending = true;
-    configurationApplyAtMs = millis() + 300;
-    return true;
-  }
-  setHideCameraNumber(newHide);
-  screensSwapped = newSwap;
-  cameraRotation = newRotation;
-  brightnessPreset = newPreset;
-  camTextBrightnessPercent = newCamText;
-  camBgBrightnessPercent = newCamBg;
-  talTextBrightnessPercent = newTalText;
-  talBgBrightnessPercent = newTalBg;
-  if (doc["display"].is<JsonObject>() && doc["display"]["presets"].is<JsonArray>()) {
-    applyImportedPresetMixes(doc["display"]["presets"].as<JsonArray>());
-  } else {
-    fillDefaultBrightnessPresets(camTextBrightnessPercent, camBgBrightnessPercent,
-                                 talTextBrightnessPercent, talBgBrightnessPercent);
-    storeLiveMixIntoPreset(brightnessPreset);
-  }
+  // Restore the four saved presets only. Leave the current brightness
+  // status alone: selected preset and live mix stay as they are.
+  applyImportedPresetMixes(doc["display"]["presets"].as<JsonArray>());
   persistDisplaySettings();
-  applyDisplaySettings();
-  applyLocalCameraSelection(newCamera, "config import");
   configureWebSocket();
   configurationApplyPending = true;
   configurationApplyAtMs = millis() + 300;
@@ -2646,15 +2477,44 @@ void handleConfigImport() {
     return;
   }
   String error;
-  const bool setupRestore = !portalHasPassword() || server.hasArg("setup");
-  if (!applyImportedConfig(doc, error, setupRestore)) {
+  if (!applyImportedConfig(doc, error)) {
     server.send(400, "text/plain", error);
     return;
   }
+  discardPendingImportFiles();
   server.send(200, "text/plain", "Config imported.");
 }
 
+void handlePendingSetup() {
+  if (portalHasPassword()) {
+    server.send(401, "text/plain", "Password required.");
+    return;
+  }
+  if (!pendingSetupImport || !littleFsMounted || !LittleFS.exists(IMPORT_CONFIG_PATH)) {
+    server.send(404, "text/plain", "No pending backup.");
+    return;
+  }
+  File f = LittleFS.open(IMPORT_CONFIG_PATH, "r");
+  if (!f) {
+    server.send(404, "text/plain", "No pending backup.");
+    return;
+  }
+  const String body = f.readString();
+  f.close();
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", body);
+}
+
+void clearPortalPasswordForPendingImport() {
+  if (preferences.begin("tally-store", false)) {
+    if (preferences.isKey("portal_pass")) preferences.remove("portal_pass");
+    preferences.end();
+  }
+  portalPassword = "";
+}
+
 void tryImportConfigFromLittleFs() {
+  pendingSetupImport = false;
   if (!littleFsMounted || !LittleFS.exists(IMPORT_CONFIG_PATH)) {
     return;
   }
@@ -2678,14 +2538,17 @@ void tryImportConfigFromLittleFs() {
     return;
   }
   String applyError;
-  if (applyImportedConfig(doc, applyError, false)) {
-    Serial.println("[boot] applied /import-config.json (one-shot)");
-    LittleFS.remove(IMPORT_CONFIG_PATH);
+  if (configDocumentLooksValid(doc, applyError)) {
+    // Same as first-setup Restore backup: keep the file, ask for the
+    // login password and the rest of setup, then apply on Confirm.
+    clearPortalPasswordForPendingImport();
+    pendingSetupImport = true;
     if (LittleFS.exists(IMPORT_CONFIG_FAILED_PATH)) {
       LittleFS.remove(IMPORT_CONFIG_FAILED_PATH);
     }
+    Serial.println("[boot] staged /import-config.json for setup");
   } else {
-    Serial.printf("[boot] import-config apply failed: %s\n", applyError.c_str());
+    Serial.printf("[boot] import-config invalid: %s\n", applyError.c_str());
     LittleFS.remove(IMPORT_CONFIG_PATH);
     File failed = LittleFS.open(IMPORT_CONFIG_FAILED_PATH, "w");
     if (failed) {
@@ -2875,7 +2738,7 @@ void startConfigWebServer() {
     server.on("/finish-configuration", HTTP_POST, finishConfiguration);
     server.on("/finish-setup", HTTP_POST, handleFinishSetup);
     server.on("/reset-all-settings", HTTP_POST, resetAllSettings);
-    server.on("/config/export", HTTP_GET, handleConfigExport);
+    server.on("/pending-setup", HTTP_GET, handlePendingSetup);
     server.on("/config/import", HTTP_POST, handleConfigImport);
     server.on("/ota/status", HTTP_GET, handleOtaStatus);
     server.on("/ota/firmware", HTTP_POST, handleOtaFirmwareFinish, handleOtaFirmwareUpload);
@@ -3109,7 +2972,6 @@ void setup() {
 }
 
 void loop() {
-  serviceUsbConfigExport();
   handleButtons();
   maintainCaptivePortal();
   pollHotspotIdle();

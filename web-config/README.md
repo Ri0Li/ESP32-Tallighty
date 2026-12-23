@@ -1,20 +1,26 @@
 # Tallighty web config
 
-Static site that follows the captive portal (`firmware/data/index.html`): same glass layout, stepwise first setup, then the control page. Settings stay in the browser. **Not** a firmware flasher — no ESP Web Tools, USB, or device network calls.
+Static desktop page for making a Tallighty config JSON. The page does not log in, talk to a light, or flash firmware.
 
-## First setup
+The captive portal on the light stays stepwise. This site does not copy that Next flow, the opening setup page, or the portal login.
 
-1. Choose **New setup** or **Restore backup**. True first setup has no Back. **Set up again** has Back.
-2. **Restore backup**: choose a `.json` backup, then the login password twice, then Confirm. Nothing is saved until Confirm.
-3. **New setup**: Wi-Fi name and password, with Nearby and Reload, then the Tally Arbiter computer address, then the hotspot name, then the login password twice, then Confirm.
-4. Confirm shows the actual passwords and saves. There is no Ready page.
-5. After setup, the control page opens.
+## One page
 
-Setup JSON is `tallighty-setup` version 1. It carries `wifi.ssid`, `wifi.pass`, `server.ip`, and the four saved brightness presets. Each preset stores its level (20, 40, 60, 80) and the Operator/Talent text and background mix that Save writes. The JSON does not store the current brightness status: not the selected preset, and not the live mix. Hotspot name and login password are not written into that JSON. Restore applies the four presets on Confirm and leaves the current brightness status as it is.
+The page shows:
 
-## Control page
+- Wi-Fi name and password
+- Tally Arbiter computer address
+- Brightness with the same 4 presets as the device: 20%, 40%, 60%, 80%
+- Import and export of the config JSON
+- Reset, which clears the form
 
-Camera, hide number, Left / Right / Flip / Reset, and brightness. Brightness has the same 4 presets as the device and portal: 20%, 40%, 60%, 80%.
+Export writes `tallighty-config.json`. That file carries only `wifi.ssid`, `wifi.pass`, `server.ip`, and `display.presets`. It does not carry a login password, hotspot name, or live display status. After that file is loaded on a light, the portal still asks for the login password and the rest of setup.
+
+Import accepts that same `tallighty-config` version 1 file.
+
+Reloading this page starts with an empty form. The page does not keep the previous Wi-Fi, server, or preset values.
+
+Brightness presets:
 
 - First press recalls that preset.
 - Second press on the same button shows **Save?** / **儲存？** and does not save yet.
@@ -37,15 +43,18 @@ Run those commands from the repo root. Open the URL it prints (usually `http://l
 After changing portal styles:
 
 ```bash
-./scripts/sync-web-config-theme
+./scripts/sync-web-config-theme      # L portal (default)
+./scripts/sync-web-config-theme S    # S portal
 # or from web-config/:
 npm install
 npm run sync-theme
 ```
 
+Desktop width and the one-page layout live in `public/app.css`, so a theme sync does not put the phone-sized portal card back.
+
 ## Files
 
-- `public/index.html` — portal shell with stepwise first setup and the control page
+- `public/index.html` — one desktop settings page
 - `public/theme.css` — copied from captive portal (run sync script after portal CSS changes)
-- `public/app.css` — site extras
-- `public/app.js` — stepwise setup, local save, and the 4-preset control page
+- `public/app.css` — desktop layout and site extras
+- `public/app.js` — one-page config JSON editor and the 4-preset brightness controls

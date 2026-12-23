@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy an exported tallighty-config JSON into LittleFS as /import-config.json, flash,
+# Copy a tallighty-config JSON into LittleFS as /import-config.json, flash,
 # then remove the local staging copy so secrets are not left in git.
 set -euo pipefail
 
@@ -21,8 +21,9 @@ Options:
   --app-only        Only upload firmware; still stages config for a later uploadfs
   -h, --help        Show this help
 
-On boot, firmware applies /import-config.json once (same rules as first-setup Restore backup), then deletes it.
-Serial: "[boot] applied /import-config.json (one-shot)" on success.
+On boot, firmware stages /import-config.json the same way first-setup Restore backup does.
+The portal then asks for the login password and the rest of setup. Confirm applies the file and deletes it.
+Serial: "[boot] staged /import-config.json for setup" on success.
 EOF
 }
 
@@ -129,4 +130,4 @@ if [[ "$UPLOAD_FS" -eq 1 ]]; then
   "${PIO[@]}" -t uploadfs
 fi
 
-echo "Done. Device will import config on next boot (one-shot)."
+echo "Done. Device will stage the config on next boot. Open the hotspot and finish setup."
